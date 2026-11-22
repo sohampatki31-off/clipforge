@@ -38,14 +38,23 @@ nav a{padding:10px 14px;color:var(--mut);text-decoration:none;font-weight:600;bo
 .br{display:grid;grid-template-columns:130px 1fr 80px;gap:8px;align-items:center;font-size:13px;margin:5px 0}.br .bar{height:8px}
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px 8px;border-top:1px solid var(--line)}th{color:var(--mut);font-weight:600;border:0}
 .hint{font-size:12px;color:var(--mut);margin:4px 0 0}
+.mini .im .tkov{position:absolute;left:0;right:0;bottom:0;padding:5px 6px;background:rgba(0,0,0,.78);display:none}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal .dh{font-size:12px;color:var(--mut);text-align:center;padding:4px}
+.cd{min-height:96px;border:1px solid var(--line);border-radius:8px;padding:4px 5px;background:var(--bg);cursor:pointer;overflow:hidden}.cd:hover{border-color:var(--acc)}
+.cd.off{opacity:.4}.cd.today{border-color:var(--acc)}.cd.past{cursor:default}.cd.past:hover{border-color:var(--line)}.cd .n{font-size:12px;color:var(--mut)}
+.ev{font-size:11px;line-height:1.25;border-radius:5px;padding:2px 4px;margin-top:3px;background:rgba(255,77,141,.16);border-left:3px solid var(--acc);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
+.ev.uploaded{background:rgba(80,140,255,.2);border-color:#508cff}.ev.posted{background:rgba(62,207,142,.16);border-color:var(--ok)}.ev.failed{background:rgba(229,72,77,.18);border-color:#e5484d}
+.sched{display:grid;grid-template-columns:1fr 260px;gap:16px}@media(max-width:900px){.sched{grid-template-columns:1fr}}
+.pick{display:flex;gap:8px;align-items:center;padding:6px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer;font-size:12px;background:var(--bg)}
+.pick.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.pick i{width:34px;aspect-ratio:9/16;background:#000 center/cover;border-radius:4px;flex:none}
 </style></head><body>
 <header><h1><b>Clip</b>Forge</h1>
 <span class="mut">Format</span><select id="mode" style="width:auto"><option value="shorts">Shorts 9:16</option><option value="landscape">Landscape 16:9</option></select>
 <span class="mut">Upload as</span><select id="privacy" style="width:auto"><option>private</option><option>unlisted</option><option>public</option></select>
 <label class="pill" style="cursor:pointer"><input type="checkbox" id="ap" style="width:auto;vertical-align:middle"> Auto-post <span id="apmsg"></span></label>
-<span id="bud" class="pill"></span>
+<span id="jobsbadge" class="pill" style="display:none;cursor:pointer;color:var(--acc);border-color:var(--acc)"></span><span id="bud" class="pill"></span>
 <span id="yt" class="pill"></span></header>
-<nav id="nav"><a href="#clips" class="on">Clips</a><a href="#sources">Sources &amp; jobs</a><a href="#insights">Insights</a><a href="#prompts">Prompts</a></nav>
+<nav id="nav"><a href="#clips" class="on">Clips</a><a href="#approved">Approved</a><a href="#plan">Plan</a><a href="#schedule">Schedule</a><a href="#queue">Queue</a><a href="#analytics">Analytics</a><a href="#research">Research</a><a href="#sources">Sources &amp; jobs</a><a href="#insights">Insights</a><a href="#prompts">Prompts</a><a href="http://localhost:8810/hub" target="_blank" title="ClipForge + clipops clips in one list">Review hub &#8599;</a></nav>
 <div id="nokey" class="card" style="display:none;margin:14px 20px 0;border-color:var(--warn)"><b>No Gemini key set.</b> <span class="mut">Clipping, captions and posting all work. Titles, descriptions and tags use built-in templates, thumbnails are a game frame with text, and the humour agent is off. Add a key in <code>secrets/keys.env</code> (see README) for AI versions.</span></div>
 <main>
 <section class="tab" id="t-sources"><div class="two">
@@ -61,8 +70,40 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 <section class="tab on" id="t-clips"><div class="card"><div class="row"><h2 style="flex:1;margin:0">Clips <span id="count"></span></h2><span class="mut url" id="folder"></span></div>
 <div class="row" style="margin-top:12px"><button class="sec" id="fstar" onclick="setF('star')">⭐ Starred only</button>
 <select id="fsrc" style="width:auto" onchange="setF('src',this.value)"><option value="">All sources</option></select>
+<button class="sec" id="fhide" onclick="setF('hide')">Hide posted</button>
 <select id="fsort" style="width:auto" onchange="setF('sort',this.value)"><option value="new">Sort: newest</option><option value="hype">Sort: humour agent rating</option><option value="score">Sort: clip score</option><option value="star">Sort: starred first</option></select><span class="mut" id="shown"></span></div>
 <div id="clips" class="cards" style="margin-top:12px"></div></div></section>
+<section class="tab" id="t-approved"><div class="card"><div class="row"><h2 style="flex:1;margin:0">Approved clips · your posting order <span class="mut" id="apcount"></span></h2><span class="mut" id="aprmsg"></span>
+ <button class="sec" onclick="holdAll(this)" title="Take every waiting post off the schedule (YouTube included) but keep the clips here">Unschedule all</button><button class="sec" onclick="importCo(this)">Import approved clipops clips</button><a href="#plan"><button type="button">Next: plan the days ›</button></a></div>
+ <p class="mut" style="margin:8px 0 12px">Number 1 goes out first. Move clips with the arrows or type a position. Clips from both tools are here (clipops ones are copied in once, with their own new title and cover). A clip already on YouTube as scheduled can be moved too: its go-live time is changed on YouTube. 🔒 = goes out within 20 min, stays where it is. Nothing changes until you press <b>Apply schedule</b> on the Plan tab.</p>
+ <div id="aplist"></div></div></section>
+<section class="tab" id="t-plan"><div class="card"><div class="row"><h2 style="flex:1;margin:0">Plan · posts per day</h2><span class="mut" id="plmsg"></span><button onclick="planApply(this)">Apply schedule</button></div>
+ <p class="mut" style="margin:8px 0 12px">Pick how many posts each day gets (normal is 5: 2 midday + 3 evening). More posts on a day are spread inside the same posting windows. The approved clips fill the slots in your order. Pink = new, blue = moved, green = already there.</p>
+ <div id="plsum" class="hint" style="margin-bottom:10px"></div>
+ <div id="pldays" class="cards" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))"></div></div></section>
+<section class="tab" id="t-schedule"><div class="card">
+ <div class="row"><button class="sec" onclick="calGo(-1)">‹</button><h2 style="margin:0;min-width:150px;text-align:center" id="calttl"></h2><button class="sec" onclick="calGo(1)">›</button><button class="sec" onclick="calGo(0)">Today</button><span style="flex:1"></span>
+  <button onclick="qauto()">Auto-fill approved clips</button><span class="mut" id="calmsg"></span></div>
+ <p class="mut" style="margin:8px 0 12px">1) Pick a clip on the right. 2) Set the time. 3) Click a day. Click a scheduled item to remove it. Pink = waiting, blue = already on YouTube and will go live by itself (works with this PC off), green = live, red = failed. Clips due within the next 7 days are uploaded to YouTube as scheduled posts whenever this site is open.</p>
+ <div class="sched"><div><div class="cal" id="cal"></div></div>
+ <div><div class="row" style="margin-bottom:8px"><span class="mut">Time</span><input id="caltime" type="time" value="18:00" style="width:110px"></div>
+  <div class="mut" id="calsel" style="margin-bottom:8px">No clip selected</div>
+  <div id="calpick" style="max-height:640px;overflow:auto"></div></div></div></div></section>
+<section class="tab" id="t-queue"><div class="card"><h2>Posting queue <span class="mut" id="qstat"></span></h2>
+ <p class="mut">Queued clips are posted to YouTube automatically at their time, while this server is running. Open a clip and use <b>Add to queue</b> for one clip, or auto-fill your <b>Approved</b> clips into the next free posting slots.</p>
+ <div class="row"><span class="mut">Days</span><input id="qdays" type="number" value="14" min="1" max="30" style="width:70px"><span class="mut">Per day</span><input id="qper" type="number" min="1" max="6" style="width:70px"><button onclick="qauto()">Auto-fill approved clips</button><span class="mut" id="qslots"></span></div>
+ <div style="overflow:auto;margin-top:12px"><table id="qtable"></table></div></div></section>
+<section class="tab" id="t-analytics"><div class="card"><div class="row"><h2 style="flex:1;margin:0">Live views · YouTube + Instagram</h2><span class="mut" id="anstat"></span><button class="sec" onclick="anLoad(true)">Refresh now</button></div>
+ <div class="kpis" id="ankpi" style="margin-top:12px"></div><div id="anwarn" class="hint"></div></div>
+ <div class="card"><h2>Total views over time</h2><div id="anchart"></div></div>
+ <div class="card"><h2>Per clip</h2><div style="overflow:auto"><table id="antable"></table></div></div></section>
+<section class="tab" id="t-research"><div class="card"><div class="row"><h2 style="flex:1;margin:0">Research &amp; metadata playbook</h2><span class="mut" id="rsstat"></span><button class="sec" onclick="resLoad()">Refresh</button></div>
+ <div class="kpis" id="rskpi" style="margin-top:12px"></div><div id="rswarn" class="hint"></div></div>
+ <div class="card"><h2>Run research</h2><p class="hint">Daily and weekly runs spend YouTube API quota (shown below, worst case). "Preview" makes no API call. The playbook is never rebuilt automatically unless you turn that on in config.</p>
+  <div id="rsjobs"></div></div>
+ <div class="two"><div class="card"><h2>Current playbook</h2><div id="rspb"></div></div>
+ <div class="card"><h2>Own clips: what works on our channel</h2><div id="rsfb"></div></div></div>
+ <div class="card"><h2>Latest report</h2><pre id="rsrep" style="white-space:pre-wrap;max-height:420px;overflow:auto" class="mut"></pre></div></section>
 <section class="tab" id="t-insights">
  <div class="card"><h2>Overview</h2><div class="kpis" id="kpis"></div></div>
  <div class="two"><div class="card"><h2>AI spend today by purpose</h2><div id="spend"></div><p class="hint" id="spendnote"></p></div>
@@ -79,7 +120,84 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=(p,m='GET',b)=>fetch('/api'+p,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(async r=>{if(!r.ok)throw new Error((await r.json()).detail||r.statusText);return r.json()});
 let editing=false,sig='',dirDirty=false,TAB='clips';
-function tab(n){TAB=n;for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.hash==='#'+n);for(const t of document.querySelectorAll('.tab'))t.classList.toggle('on',t.id==='t-'+n);if(n==='prompts'&&!dirDirty)loadDir();if(n==='insights')drawIns()}
+function tab(n){TAB=n;for(const a of document.querySelectorAll('#nav a'))a.classList.toggle('on',a.hash==='#'+n);for(const t of document.querySelectorAll('.tab'))t.classList.toggle('on',t.id==='t-'+n);if(n==='prompts'&&!dirDirty)loadDir();if(n==='insights')drawIns();if(n==='schedule')drawCal();if(n==='analytics')anLoad();if(n==='research')resLoad();if(n==='approved'||n==='plan'){if(!PL){try{PL=JSON.parse(localStorage.getItem('pl')||'null')}catch(e){}if(PL){drawAp();drawPlan()}}planLoad()}}
+let PL=null;     // the last list is drawn instantly from the browser's memory; the fresh one replaces it a moment later
+async function planLoad(){try{PL=await api('/plan');if(PL.tasks)setTasks(PL.tasks);drawAp();drawPlan();try{localStorage.setItem('pl',JSON.stringify(PL))}catch(e){}}catch(e){$('plmsg').textContent=e.message}}
+const fmtD=s=>new Date(s).toLocaleString([], {weekday:'short',day:'numeric',month:'short'}),fmtH=s=>new Date(s).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+function drawAp(){if(!PL)return;const l=PL.clips,to={};for(const r of PL.plan.rows)to[r.id]=r.to;$('apcount').textContent='('+l.length+')';
+ $('aplist').innerHTML=l.map((c,k)=>`<div class="pick" data-id="${c.id}" style="cursor:default"><b style="width:28px;text-align:right">${k+1}</b><i style="background-image:url('${c.thumb}')"></i><span style="flex:1"><a href="#" onclick="openM('${c.id}');return false">${esc(c.title)}</a>${c.generated?'':' <span class="pill new">title pending</span>'}<br><span class="mut">${c.origin.startsWith('clipops')?'<span class="pill">clipops</span> ':''}${c.duration?Math.round(c.duration)+'s · ':''}${esc(c.source).slice(0,50)}</span><div data-tk="${c.id}" style="display:none;margin-top:3px;max-width:420px"></div></span>
+ <span class="mut" style="min-width:170px">${c.locked?'🔒 ':''}${c.queue?(c.queue.status==='held'?'on YouTube, private · not scheduled':(c.queue.status==='uploaded'?'on YouTube · ':'queued · ')+fmtD(c.queue.at)+' '+fmtH(c.queue.at)):'not scheduled'}${to[c.id]&&(!c.queue||c.queue.status==='held'||to[c.id]!==c.queue.at)?'<br>→ plan: '+fmtD(to[c.id])+' '+fmtH(to[c.id]):''}</span>
+ ${c.locked?'':`<button class="sec" title="Move to the top" onclick="apMove(${k},0)">⤒</button><button class="sec" onclick="apMove(${k},${k-1})">↑</button><button class="sec" onclick="apMove(${k},${k+1})">↓</button><input type="number" min="1" max="${l.length}" value="${k+1}" style="width:62px" onchange="apMove(${k},this.value-1)" title="Type a position">`}<button class="sec" title="Drop it: off this list and every schedule (YouTube included)" onclick="apUn('${c.id}')">✕</button></div>`).join('')||'<span class="mut">No approved clips. Open a clip on the Clips tab and press Approve.</span>';paintTasks()}
+async function apMove(from,to){const l=PL.clips.map(c=>c.id);to=Math.max(0,Math.min(l.length-1,+to));if(to===from||isNaN(to))return;const [x]=l.splice(from,1);l.splice(to,0,x);await api('/plan/order','PUT',{ids:l});planLoad()}
+async function apUn(id){                                   // no dialog: a progress bar on the row, then the row goes
+ const row=document.querySelector(`#aplist .pick[data-id="${id}"]`);if(!row||row.dataset.busy)return;row.dataset.busy=1;
+ row.style.opacity=.75;for(const b of row.querySelectorAll('button,input'))b.disabled=true;
+ const st=document.createElement('div');st.style.cssText='position:absolute;left:0;right:0;bottom:0;padding:0 8px 4px';
+ st.innerHTML='<div class="bar" style="height:5px"><i style="width:0%;transition:width .3s"></i></div><div class="mut" style="font-size:11px">Taking it off the schedule… 0%</div>';
+ row.style.position='relative';row.style.paddingBottom='22px';row.appendChild(st);
+ const bi=st.querySelector('i'),bt=st.querySelector('.mut');let pct=0;
+ const set=p=>{pct=p;bi.style.width=p+'%';bt.textContent=(p>=100?'Done ':'Taking it off the schedule… ')+Math.round(p)+'%'};
+ const tick=setInterval(()=>set(Math.min(90,pct+(90-pct)*0.12+1)),150);   // the YouTube call takes 1-3 s: creeps toward 90%
+ try{await api('/clips/'+id+'/approve?value=false','POST');clearInterval(tick);set(100);
+  await new Promise(r=>setTimeout(r,350));PL.clips=PL.clips.filter(c=>c.id!==id);drawAp()}
+ catch(e){clearInterval(tick);bi.style.background='#e5484d';bt.style.color='#e5484d';bt.textContent='Could not drop it: '+e.message;
+  setTimeout(()=>{delete row.dataset.busy;drawAp()},4000)}
+ planLoad();poll(true)}
+// One-click actions: the button itself becomes a progress bar with a percentage (estimated from how many YouTube changes it
+// makes, ~1.5 s each; jumps to 100% when the server answers), the result is written next to it instead of a pop-up.
+async function busyRun(b,label,estSec,call,msgEl,okText){if(b.dataset.busy)return;b.dataset.busy=1;const orig=b.textContent,bg=getComputedStyle(b).backgroundColor;
+ b.disabled=true;b.style.minWidth=b.offsetWidth+'px';const t0=Date.now();let pct=0;
+ const set=p=>{pct=p;const s=Math.round((Date.now()-t0)/1000);b.textContent=label+' '+Math.round(p)+'%'+(s>=3?' · '+s+'s':'');b.style.background=`linear-gradient(90deg,var(--ok) ${p}%,${bg==='rgba(0, 0, 0, 0)'?'transparent':bg} ${p}%)`};
+ set(0);const tk=setInterval(()=>set(Math.min(95,100*(1-Math.exp(-(Date.now()-t0)/1000/Math.max(1,estSec))))),150);
+ let r=null;try{r=await call();clearInterval(tk);set(100);if(msgEl){msgEl.style.color='';msgEl.textContent=okText(r)}}
+ catch(e){clearInterval(tk);r={__error:e.message};if(msgEl){msgEl.style.color='#e5484d';msgEl.textContent=e.message}}
+ await new Promise(x=>setTimeout(x,600));b.textContent=orig;b.style.background='';b.style.minWidth='';b.disabled=false;delete b.dataset.busy;planLoad();poll(true);return r}
+const errs=r=>r.errors&&r.errors.length?` · ${r.errors.length} failed: `+r.errors.map(e=>e.error).join('; '):'';
+function holdAll(b){const n=(PL?PL.clips:[]).filter(c=>c.queue&&c.queue.status==='uploaded').length;
+ return busyRun(b,'Unscheduling…',1+n*1.5,()=>api('/plan/hold','POST'),$('aprmsg'),r=>`Unscheduled: ${r.held_on_youtube} on YouTube (now private, no time), ${r.unqueued} from the queue`+(r.left_about_to_post?` · ${r.left_about_to_post} about to post, left alone`:'')+errs(r))}
+function importCo(b){return busyRun(b,'Importing…',20,()=>api('/plan/import-clipops','POST'),$('aprmsg'),r=>`Imported ${r.imported.length} clip(s) from clipops`+(r.skipped.length?`, skipped ${r.skipped.length} (file missing)`:'')+(r.imported.length?'. New titles and covers are being written in the background.':''))}
+function drawPlan(){if(!PL)return;const p=PL.plan,by={},ttl={};for(const c of PL.clips)ttl[c.id]=c.title;for(const r of p.rows)(by[r.to]=r);
+ $('plsum').innerHTML=`${p.rows.length} clip(s) placed · ${p.rows.filter(r=>r.change==='move').length} moved · ${p.rows.filter(r=>r.change==='new').length} new`+(p.unplaced.length?` · <b style="color:#e5484d">${p.unplaced.length} don't fit in these 14 days: raise some days' counts</b>`:` · ${p.free} empty slot(s) left`)+(p.locked.length?` · 🔒 ${p.locked.length} about to go out (not moved)`:'')+'<br>YouTube lets an app upload about 6 videos a day; days with more posts work because clips are uploaded up to 7 days ahead, but averaging more than 6 a day for a whole week will run into that limit.';
+ const opts=d=>Array.from({length:11},(_,n)=>`<option value="${n}" ${n===d.count?'selected':''}>${n}${n===d.default?' (normal)':''}</option>`).join('');
+ $('pldays').innerHTML=PL.days.map(d=>{const dt=new Date(d.date+'T12:00:00');return `<div class="card" style="padding:10px"><div class="row"><b style="flex:1">${dt.toLocaleDateString([], {weekday:'long',day:'numeric',month:'short'})}</b><select style="width:auto" onchange="planDay('${d.date}',this.value)">${opts(d)}</select></div>
+  ${d.times.map(t=>{const iso=new Date(t).toISOString().replace('.000Z','Z'),r=by[iso],past=new Date(t)<new Date(Date.now()+20*60000);return `<div class="ev ${r?(r.change==='same'?'posted':r.change==='move'?'uploaded':''):''}" style="${!r?'opacity:.45;background:transparent':''}">${fmtH(t)} ${r?esc(r.title):past?'(passed)':'(empty)'}</div>`}).join('')||'<div class="mut">No posts</div>'}</div>`}).join('')}
+async function planDay(date,n){try{await api('/plan/day','PUT',{date:date,count:+n})}catch(e){alert(e.message)}planLoad()}
+function planApply(b){const p=PL.plan,mv=p.rows.filter(r=>r.change!=='same');if(!mv.length){$('plmsg').textContent='Nothing to change.';return}
+ const yt=mv.filter(r=>r.queue&&(r.queue.status==='uploaded'||r.queue.status==='held')).length;
+ return busyRun(b,'Applying…',1+yt*1.5,()=>api('/plan/apply','POST'),$('plmsg'),r=>`Done: ${r.changed} changed`+(r.unplaced?` · ${r.unplaced} didn't fit`:'')+errs(r))}
+// ---- background AI jobs (rewrite from note, new cover): progress shown everywhere the clip appears --------------------
+let TASKS={},TPOLL=null;const TPREV={};
+function tkHtml(id,big){const t=TASKS[id];if(!t)return'';const col=t.state==='error'?'#e5484d':t.state==='done'?'var(--ok)':'var(--acc)';
+ const txt=t.state==='done'?'Done ✓'+(big&&t.summary?' · '+esc(t.summary):''):t.state==='error'?'Failed: '+esc(t.error||''):esc(t.label)+' '+Math.round(t.pct)+'% · '+t.seconds+'s';
+ return `<div class="bar" style="height:${big?7:5}px"><i style="width:${t.pct}%;background:${col};transition:width .9s linear"></i></div><div style="font-size:${big?12:10.5}px;line-height:1.25;color:${col};margin-top:2px">${txt}</div>`}
+function paintTasks(){for(const el of document.querySelectorAll('[data-tk]')){const id=el.dataset.tk;el.innerHTML=tkHtml(id,el.dataset.big==='1');el.style.display=TASKS[id]?'block':'none'}
+ const run=Object.entries(TASKS).filter(([k,t])=>t.state==='running'),fin=Object.entries(TASKS).filter(([k,t])=>t.state!=='running');const b=$('jobsbadge');
+ if(!run.length&&!fin.length){b.style.display='none';return}b.style.display='';
+ b.innerHTML=run.length?`⏳ ${run.length} AI job${run.length>1?'s':''} · ${esc(run[0][1].label)} ${Math.round(run[0][1].pct)}%`:(fin.some(([k,t])=>t.state==='error')?'⚠ AI job failed':'✓ AI job done');
+ b.title=Object.entries(TASKS).map(([k,t])=>((byId(k)||{}).title||k)+': '+(t.state==='running'?t.label+' '+Math.round(t.pct)+'%':t.state==='done'?'done'+(t.summary?' - '+t.summary:''):'failed - '+t.error)).join('\n');
+ b.onclick=()=>{const k=(run[0]||fin[0])[0];if(byId(k))openM(k)}}
+function setTasks(t){const ended=Object.keys(t).filter(k=>t[k].state!=='running'&&TPREV[k]==='running');TASKS=t||{};for(const k in TASKS)TPREV[k]=TASKS[k].state;paintTasks();
+ if(ended.length){editing=false;poll(true);if(TAB==='approved'||TAB==='plan')planLoad()}        // a job finished: show the new title / cover
+ const any=Object.values(TASKS).some(x=>x.state==='running');if(any&&!TPOLL)TPOLL=setInterval(async()=>{try{setTasks(await api('/tasks'))}catch(e){}},1000);
+ if(!any&&TPOLL){clearInterval(TPOLL);TPOLL=null}}
+async function startJob(id,path,body){try{const t=await api(path,'POST',body);setTasks({...TASKS,[id]:t})}catch(e){TASKS[id]={state:'error',error:e.message,pct:0,label:'',seconds:0};paintTasks()}}
+function noteRewrite(id,b,text,cover){const note=$('mnote').value.trim();if(!note){TASKS[id]={state:'error',error:'write what the clip is about / how you want it first',pct:0,seconds:0,label:''};paintTasks();return}
+ return startJob(id,'/clips/'+id+'/rewrite',{note:note,text:text,cover:cover})}
+function noteMsg(id){return ''}
+let RS=null;
+const RSJOB={own_refresh:['Refresh own clips','1 unit per 50 clips'],daily:['Daily research','rotating queries, last 3 days'],weekly:['Weekly research','all 30 queries, last 30 days'],analyze:['Rebuild analysis &amp; report','no API calls']};
+async function resLoad(){try{RS=await api('/research');resDraw()}catch(e){$('rsstat').textContent=e.message}
+ try{const r=await fetch('/api/research/report');$('rsrep').textContent=r.ok?await r.text():'No report yet. Run the analysis once data exists.'}catch(e){}}
+function resDraw(){const d=RS,q=d.quota,p=d.playbook,f=d.feedback;$('rsstat').textContent=d.running?'running: '+d.running:(d.scheduled?'scheduler on':'scheduler off');
+ $('rskpi').innerHTML=[['Searches today',q.today.searches+' / '+q.limits.searches],['Research units today',q.today.units+' / '+q.limits.units],['Videos researched',d.data.videos],['Scored',d.data.scored],['Playbook',p.source==='file'?p.version.slice(0,10):'built-in'],['Confidence',p.confidence],['Own clips measured',f.measured+' / '+f.min_clips],['Metadata writer',d.metadata_writer?'on':'off']].map(([a,b])=>`<div class="kpi"><span class="mut">${a}</span><b style="font-size:18px">${esc(b)}</b></div>`).join('');
+ $('rswarn').innerHTML=(p.source!=='file'?'No researched playbook yet: new clips use the safe built-in defaults. ':'')+(d.block_on_failure?'If the text model is down, clips are held (not posted) until it works. ':'')+'Quota assumes search.list costs '+q.search_unit_cost+' units.';
+ $('rsjobs').innerHTML=Object.entries(d.jobs).map(([j,v])=>{const l=v.last,n=RSJOB[j];return `<div class="row" style="margin:6px 0"><b style="min-width:210px">${n[0]}</b><span class="mut" style="flex:1">${n[1]} · worst case ${v.estimate.units} units${v.estimate.search_calls?', '+v.estimate.search_calls+' searches':''}${l?' · last '+esc(l.at.replace('T',' ').slice(0,16))+(l.ok?' ok':' <span style="color:#e5484d">failed: '+esc(l.error||'')+'</span>'):''}</span><button class="sec" onclick="resRun('${j}',true)">Preview</button><button ${d.running?'disabled':''} onclick="resRun('${j}',false)">Run</button></div>`}).join('');
+ $('rspb').innerHTML=`<div class="mut">Version ${esc(p.version)} (${esc(p.source)}) · winners ${p.sample.winner_count}, losers ${p.sample.loser_count}</div><b>Title formulas</b><ul>${p.title_formulas.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><b>Hashtag candidates</b><div>${p.hashtag_candidates.map(esc).join(' ')}</div><div class="mut">${p.bans} banned patterns</div>`;
+ const arm=a=>a?`${a.n} clips, median ${nf(a.median_views)} views${a.outlier_dominated?' (one clip dominates)':''}`:'-';
+ $('rsfb').innerHTML=`<div class="mut">${f.tracked} tracked, ${f.measured} measured at ${esc(f.horizon)}. Updates need ${f.min_clips} measured clips or 5 examples of one pattern, never a single outlier.</div><ul><li>Before playbook: ${arm(f.arms.baseline)}</li><li>With playbook: ${arm(f.arms.playbook)}</li><li>Exploration: ${arm(f.arms.exploration)}</li><li>Exploit: ${arm(f.arms.exploit)}</li></ul>`+(f.proposals.length?'<b>Proposed changes (apply with the CLI: feedback --apply)</b><ul>'+f.proposals.map(x=>`<li>${esc(x.action)} ${esc(x.key)} = ${esc(x.value)} (n=${x.n})</li>`).join('')+'</ul>':'<div class="mut">No proposals yet.</div>')}
+async function resRun(job,dry){try{if(dry){const r=await api('/research/run?job='+job+'&dry_run=true','POST');alert('Preview, no API calls made:\n'+JSON.stringify(Object.fromEntries(Object.entries(r.steps).map(([k,v])=>[k,v.would_cost_units!=null?v.would_cost_units+' units, '+v.would_call+' calls':'ok'])),null,1));return}
+ const e=RS.jobs[job].estimate;if(e.units&&!confirm(RSJOB[job][0].replace('&amp;','&')+' will use up to '+e.units+' YouTube quota units ('+e.search_calls+' searches). Continue?'))return;
+ await api('/research/run?job='+job+(e.units?'&confirm=true':''),'POST');$('rsstat').textContent='started';setTimeout(resLoad,3000)}catch(e){alert(e.message)}}
 window.onhashchange=()=>tab((location.hash||'#clips').slice(1));
 async function loadDir(){const r=await api('/prompts/thumbnail_director');$('dir').value=r.text;$('dirmsg').textContent=r.custom?'Using your edited version':'Using the default';dirDirty=false}
 async function saveDir(){try{await api('/prompts/thumbnail_director','PUT',{text:$('dir').value});dirDirty=false;$('dirmsg').textContent='Saved - used for the next thumbnail'}catch(e){alert(e.message)}}
@@ -99,28 +217,73 @@ async function agentTog(u,on){await api('/live/agent?url='+encodeURIComponent(u)
 async function rmLive(u){await api('/live?url='+encodeURIComponent(u),'DELETE');poll()}
 for(const k of ['mode','privacy'])$(k).onchange=e=>api('/settings/'+k+'?value='+e.target.value,'POST');
 let CL=[],cur=null,KEYS={};
-let F={star:false,src:'',sort:'new'};try{Object.assign(F,JSON.parse(localStorage.getItem('f')||'{}'))}catch(e){}
-function setF(k,v){if(k==='star')F.star=!F.star;else F[k]=v;try{localStorage.setItem('f',JSON.stringify(F))}catch(e){}sig='';drawClips()}
+let F={star:false,src:'',sort:'new',hide:true};try{Object.assign(F,JSON.parse(localStorage.getItem('f')||'{}'))}catch(e){}
+function setF(k,v){if(k==='star'||k==='hide')F[k]=!F[k];else F[k]=v;try{localStorage.setItem('f',JSON.stringify(F))}catch(e){}sig='';drawClips()}
 async function starTog(id,v,ev){if(ev)ev.stopPropagation();await api('/clips/'+id+'/star?value='+v,'POST');poll(true)}
 function srcOf(c){return c.stream||'Uploaded videos'}
-function drawClips(){let l=CL.filter(c=>(!F.star||c.star)&&(!F.src||srcOf(c)===F.src));
+function drawClips(){let l=CL.filter(c=>(!F.star||c.star)&&(!F.src||srcOf(c)===F.src)&&(!F.hide||c.status!=='posted'));$('fhide').className=F.hide?'':'sec';$('fhide').textContent=F.hide?'Posted hidden ('+CL.filter(c=>c.status==='posted').length+')':'Hide posted';
  const k={new:(a,b)=>b.id<a.id?-1:1,hype:(a,b)=>(b.hype??-1)-(a.hype??-1),score:(a,b)=>b.score-a.score,star:(a,b)=>(b.star?1:0)-(a.star?1:0)||(b.hype??-1)-(a.hype??-1)}[F.sort];
  l=[...l].sort(k);const srcs=[...new Set(CL.map(srcOf))];
  $('fsrc').innerHTML='<option value="">All sources</option>'+srcs.map(s=>`<option ${F.src===s?'selected':''}>${esc(s)}</option>`).join('');$('fsort').value=F.sort;
  $('fstar').className=F.star?'':'sec';$('shown').textContent=l.length+' of '+CL.length;
- $('clips').innerHTML=l.map(mini).join('')||'<span class="mut">No clips match.</span>'}
+ $('clips').innerHTML=l.map(mini).join('')||'<span class="mut">No clips match.</span>';paintTasks()}
 const byId=id=>CL.find(c=>c.id===id);
 async function save(id){const g=n=>$(n).value;await api('/clips/'+id,'PUT',{title:g('mt'),description:g('md'),tags:g('mg').split(',').map(x=>x.trim()).filter(Boolean)});await api('/clips/'+id+'/privacy?value='+$('mp').value,'POST');editing=false}
 async function gen(id,b){b.disabled=true;b.textContent='Generating…';try{await save(id);await api('/clips/'+id+'/generate','POST')}catch(e){alert(e.message)}editing=false;poll(true)}
 async function regen(id){await api('/clips/'+id+'/seo','POST');editing=false;poll(true)}
-async function thumb(id,b,keep){b.disabled=true;b.textContent='Generating…';try{await api('/clips/'+id+'/thumbnail','POST',{prompt:keep?$('mtp').value:null})}catch(e){alert(e.message)}poll(true)}
+function thumb(id,b,keep){return startJob(id,'/clips/'+id+'/thumbnail',{prompt:keep?($('mcs')?$('mcs').value:$('mtp')?$('mtp').value:null):null,headline:$('mhl')?$('mhl').value:null})}
 async function approve(id,v){await api('/clips/'+id+'/approve?value='+v,'POST');poll(true)}
+let AN=null,IGS={};
+const nf=n=>n==null?'-':Number(n).toLocaleString();
+async function anLoad(force){try{AN=await api('/analytics'+(force?'?refresh=true':''));drawAn()}catch(e){$('anstat').textContent=e.message}}
+setInterval(()=>{if(TAB==='analytics')anLoad()},60000);
+function drawAn(){if(!AN)return;const t=AN.totals;
+ $('anstat').textContent='updated '+new Date(AN.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · refreshes every 5 min';
+ $('ankpi').innerHTML=[['YouTube views',t.yt_views],['Instagram views',AN.ig_configured?t.ig_views:null],['Total views',t.yt_views+t.ig_views],['YouTube likes',t.yt_likes],['Instagram likes',AN.ig_configured?t.ig_likes:null],['Comments (both)',t.yt_comments+t.ig_comments]].map(([a,b])=>`<div class="kpi"><b>${nf(b)}</b><span>${a}</span></div>`).join('');
+ $('anwarn').innerHTML=[AN.yt_error?'YouTube: '+esc(AN.yt_error):'',AN.ig_configured?(AN.ig_error?'Instagram: '+esc(AN.ig_error):''):'Instagram is not connected yet (add IG_USER_ID and IG_ACCESS_TOKEN in secrets/keys.env).','Scheduled videos show 0 views until they go live.'].filter(Boolean).join(' · ');
+ const h=AN.history||[];if(h.length<2){$('anchart').innerHTML='<span class="mut">The trend line appears after a few refreshes (every 5 minutes).</span>'}else{
+  const W=900,H=180,mx=Math.max(1,...h.map(x=>Math.max(x.yt,x.ig))),X=i=>20+i*(W-30)/(h.length-1),Y=v=>H-15-v/mx*(H-30),line=(k,c)=>`<polyline fill="none" stroke="${c}" stroke-width="2" points="${h.map((x,i)=>X(i)+','+Y(x[k])).join(' ')}"/>`;
+  $('anchart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:200px">${line('yt','#ff4d4d')}${line('ig','#c13584')}<text x="20" y="12" fill="#8b93a5" font-size="11">max ${nf(mx)} views · red = YouTube, purple = Instagram</text></svg>`}
+ $('antable').innerHTML='<tr><th>Clip</th><th>YouTube views</th><th>likes</th><th>Instagram views</th><th>likes</th></tr>'+(AN.clips.map(r=>`<tr><td>${esc(r.title)}</td><td>${r.yt_url?`<a href="${esc(r.yt_url)}" target="_blank">${nf(r.yt_views)}</a>`:'-'}${r.yt_privacy&&r.yt_privacy!=='public'?` <span class="pill">${r.yt_privacy}</span>`:''}</td><td>${nf(r.yt_likes)}</td><td>${r.ig_url?`<a href="${esc(r.ig_url)}" target="_blank">${nf(r.ig_views)}</a>`:'-'}</td><td>${nf(r.ig_likes)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">No posted clips yet.</td></tr>')}
+async function igPost(id){try{await save(id);await api('/clips/'+id+'/instagram','POST')}catch(e){alert(e.message)}poll(true)}
+async function igUndo(id){if(confirm('Mark as NOT posted to Instagram? (Does not delete it on Instagram.)')){await api('/clips/'+id+'/unpost-instagram','POST');poll(true)}}
+let QU=null;
+const fmtT=s=>new Date(s).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function drawQueue(){if(!QU)return;$('qstat').textContent='· '+QU.status.msg+' · slots '+QU.times.join(', ')+' · max '+QU.max_day+'/day';
+ if(document.activeElement!==$('qper')&&!$('qper').value)$('qper').value=QU.per_day;
+ $('qtable').innerHTML='<tr><th>When</th><th>Clip</th><th>Status</th><th></th></tr>'+(QU.items.filter(i=>i.status!=='cancelled'&&i.status!=='held'&&!(F.hide&&i.status==='posted')).map(i=>`<tr><td>${fmtT(i.at)}</td><td>${esc(i.title)}</td><td><span class="pill ${i.status==='posted'||i.status==='uploaded'?'ok':i.status==='failed'?'s-error':'new'}">${i.status==='uploaded'?'on YouTube, goes live at this time':i.status}</span>${i.ig?` <span class="pill ${i.ig==='posted'?'ok':'s-error'}">IG ${i.ig}</span>`:''}${i.error?`<div class="mut" style="color:#e5484d">${esc(i.error)}</div>`:''}${i.ig_error?`<div class="mut" style="color:#e5484d">Instagram: ${esc(i.ig_error)}</div>`:''}</td><td>${i.status==='scheduled'?`<button class="sec" onclick="qcancel('${i.id}')">Remove</button>`:i.status==='failed'?`<button class="sec" onclick="qretry('${i.id}')">Retry</button>`:''}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Nothing queued yet.</td></tr>')}
+async function qauto(){try{const r=await api('/queue/auto?days='+(+$('qdays').value||14)+($('qper').value?'&per_day='+$('qper').value:''),'POST');$('qslots').textContent=`Queued ${r.created} clip(s). ${r.approved_waiting-r.created>0?'Not queued: '+(r.approved_waiting-r.created)+'. ':''}${r.skipped.map(s=>s.reason).join(' ')}`;if(!r.approved_waiting)$('qslots').textContent='No approved clips waiting. Approve clips first (open a clip > Approve for auto-queue).'}catch(e){alert(e.message)}poll(true)}
+let CALM=new Date(),CALSEL=null;CALM.setDate(1);
+function calGo(d){if(d===0){CALM=new Date();CALM.setDate(1)}else CALM=new Date(CALM.getFullYear(),CALM.getMonth()+d,1);drawCal()}
+function calPick(id){CALSEL=CALSEL===id?null:id;drawCal()}
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function drawCal(){if(!QU)return;const y=CALM.getFullYear(),m=CALM.getMonth(),today=new Date(),td=ymd(today);
+ $('calttl').textContent=CALM.toLocaleString([], {month:'long',year:'numeric'});
+ const items=QU.items.filter(i=>i.status!=='cancelled'&&i.status!=='held'),by={};for(const i of items){(by[ymd(new Date(i.at))]=by[ymd(new Date(i.at))]||[]).push(i)}
+ const first=new Date(y,m,1),lead=(first.getDay()+6)%7,start=new Date(y,m,1-lead);let h=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="dh">${d}</div>`).join('');
+ for(let k=0;k<42;k++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+k),key=ymd(d),past=key<td;if(k>=35&&d.getMonth()!==m)break;
+  const ev=(by[key]||[]).map(i=>`<div class="ev ${i.status==='posted'||i.status==='uploaded'||i.status==='failed'?i.status:''}" title="${esc(i.title)} (${i.status==='uploaded'?'on YouTube - goes live at this time':i.status})${i.error?' - '+esc(i.error):''}" onclick="calEv(event,'${i.id}','${i.status}')">${new Date(i.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} ${esc(i.title)}</div>`).join('');
+  h+=`<div class="cd ${d.getMonth()!==m?'off':''} ${key===td?'today':''} ${past?'past':''}" onclick="calDay('${key}')"><div class="n">${d.getDate()}</div>${ev}</div>`}
+ $('cal').innerHTML=h;
+ const queued=new Set(items.filter(i=>i.status==='scheduled'||i.status==='posting').map(i=>i.cid));
+ const avail=CL.filter(c=>c.status!=='posted'&&!queued.has(c.id)).sort((a,b)=>(b.approved?1:0)-(a.approved?1:0)||(b.hype??-1)-(a.hype??-1)||(b.score||0)-(a.score||0));
+ if(CALSEL&&!avail.some(c=>c.id===CALSEL))CALSEL=null;
+ $('calsel').textContent=CALSEL?'Selected: '+(byId(CALSEL)||{}).title:'No clip selected - pick one below';
+ $('calpick').innerHTML=avail.map(c=>`<div class="pick ${c.id===CALSEL?'sel':''}" onclick="calPick('${c.id}')"><i style="background-image:url('/api/thumb/${c.id}?v=${c.thumb_v||0}')"></i><span>${c.approved?'✅ ':''}${esc(c.title)}</span></div>`).join('')||'<span class="mut">No unscheduled clips.</span>'}
+async function calDay(key){if(key<ymd(new Date()))return;if(!CALSEL){$('calmsg').textContent='Pick a clip on the right first.';return}
+ const t=$('caltime').value||'18:00',at=new Date(key+'T'+t+':00');
+ try{await api('/queue','POST',{cid:CALSEL,at:at.toISOString()});$('calmsg').textContent='Scheduled for '+fmtT(at);CALSEL=null}catch(e){$('calmsg').textContent=e.message}poll(true)}
+async function calEv(ev,id,st){ev.stopPropagation();if(st==='scheduled'){if(confirm('Remove this clip from the schedule?'))await qcancel(id)}else if(st==='failed'){if(confirm('Retry this failed post now?'))await qretry(id)}}
+async function qcancel(id){await api('/queue/'+id,'DELETE');poll(true)}
+async function qretry(id){await api('/queue/'+id+'/retry','POST');poll(true)}
+async function enqueue(id){const at=$('qat').value;if(!at){alert('Pick a date and time first');return}try{await save(id);await api('/queue','POST',{cid:id,at:at,privacy:$('mp').value});alert('Added to the queue. See the Queue tab.')}catch(e){alert(e.message)}poll(true)}
+async function unpost(id){if(confirm('Mark this clip as NOT posted so you can post it again? (This does not delete anything on YouTube.)')){try{await api('/clips/'+id+'/unpost','POST')}catch(e){alert(e.message)}poll(true)}}
 async function post(id){try{await save(id);await api('/clips/'+id+'/upload','POST')}catch(e){alert(e.message)}poll(true)}
 async function del(id){if(confirm('Delete this clip folder?')){await api('/clips/'+id,'DELETE');closeM();poll(true)}}
 async function yauth(){try{alert(await api('/youtube/auth','POST'))}catch(e){alert(e.message)}}
 async function ylogout(){await api('/youtube/logout','POST');poll(true)}
 $('ap').onchange=e=>api('/autopost?enabled='+e.target.checked,'POST').then(()=>poll(true));
-function openM(id){cur=id;editing=false;renderM(true)}
+function openM(id){cur=id;editing=false;renderM(true);paintTasks()}
 function closeM(){cur=null;$('modal').classList.remove('on');$('mbox').innerHTML=''}
 function renderM(full){const c=byId(cur);if(!c){closeM();return}$('modal').classList.add('on');
  const gen=c.generated!==undefined?c.generated:!!c.description;const p=c.post||{},posted=c.status==='posted',busy=p.state==='uploading'||p.state==='preparing';
@@ -137,24 +300,29 @@ ${c.transcript?`<details style="margin-top:8px"><summary class="mut">Caption tex
 ${gen?'':`<div class="row" style="margin-top:12px"><button onclick="gen('${c.id}',this)">✨ Generate description, tags &amp; thumbnail</button></div><div class="mut" style="margin-top:4px">Only the title exists so far - nothing else is generated until you press this.</div>`}
 <label>Description</label><textarea id="md" rows="6" oninput="editing=true" ${gen?'':'placeholder="Not generated yet"'}>${esc(c.description)}</textarea>
 <label>Tags</label><textarea id="mg" rows="2" oninput="editing=true" ${gen?'':'placeholder="Not generated yet"'}>${esc(c.tags.join(', '))}</textarea>
+<label>Tell the AI what this clip is about (any language you like: what happens, what the streamer means, how you want the title or cover)</label><textarea id="mnote" rows="3" oninput="editing=true" placeholder="e.g. Carry is roasting the cop NPC in Hindi, it's a joke not a fight. Title should feel like a funny roast. Cover: police car flipped on a neon street">${esc(c.owner_note||'')}</textarea>
+<div class="row" style="margin-top:6px"><button class="notebtn" onclick="noteRewrite('${c.id}',this,true,false)">✍ Rewrite title &amp; description</button><button class="sec notebtn" onclick="noteRewrite('${c.id}',this,false,true)">🎨 Make cover from my note</button><button class="sec notebtn" onclick="noteRewrite('${c.id}',this,true,true)">Both</button></div><div id="mnotemsg" data-tk="${c.id}" data-big="1" style="display:none;margin-top:8px"></div>${c.title_from_note?'<div class="hint">The title was written from your note.</div>':''}
 <label>Thumbnail</label>${c.thumbnail?`<img class="thumb" src="/media/${c.id}/thumbnail.jpg?v=${c.thumb_v||0}">`:'<div class="mut">None yet.</div>'}
-${c.thumb_prompt?`<label>Thumbnail brief (written by Gemini from the art-director prompt) - edit it, then "Re-make with my prompt" ${c.thumb_text?'· headline: <b>'+esc(c.thumb_text)+'</b>':''}</label><textarea id="mtp" rows="6">${esc(c.thumb_prompt)}</textarea><div class="hint">The art-director template itself is under <a href="#prompts" onclick="closeM()">Prompts</a>.</div>`:''}
-<div class="row" style="margin-top:6px">${gen?`<button class="sec" onclick="thumb('${c.id}',this)">${c.thumbnail?'New prompt + re-make':'Generate'} thumbnail</button>${c.thumb_prompt?`<button class="sec" onclick="thumb('${c.id}',this,true)">Re-make with my prompt</button>`:''}<button class="sec" onclick="regen('${c.id}')">Re-write SEO</button>`:''}
+${(c.thumbnail_by||'').startsWith('cover')?`<label>Cover headline (the text drawn on the image)</label><input id="mhl" maxlength="30" value="${esc(c.thumb_text||'')}"><label>Scene the AI draws (no text in it)</label><textarea id="mcs" rows="3">${esc(c.cover_scene||'')}</textarea><div class="hint">Change the headline and/or the scene, then press "Re-make cover". "New cover idea" lets the AI pick a fresh scene.</div>`:''}
+${c.thumb_prompt&&!(c.thumbnail_by||'').startsWith('cover')?`<label>Thumbnail brief (written by Gemini from the art-director prompt) - edit it, then "Re-make with my prompt" ${c.thumb_text?'· headline: <b>'+esc(c.thumb_text)+'</b>':''}</label><textarea id="mtp" rows="6">${esc(c.thumb_prompt)}</textarea><div class="hint">The art-director template itself is under <a href="#prompts" onclick="closeM()">Prompts</a>.</div>`:''}
+<div class="row" style="margin-top:6px">${gen?`<button class="sec" onclick="thumb('${c.id}',this)">${(c.thumbnail_by||'').startsWith('cover')?'New cover idea':c.thumbnail?'New prompt + re-make':'Generate thumbnail'}</button>${(c.thumbnail_by||'').startsWith('cover')?`<button class="sec" onclick="thumb('${c.id}',this,true)">Re-make cover</button>`:c.thumb_prompt?`<button class="sec" onclick="thumb('${c.id}',this,true)">Re-make with my prompt</button>`:''}<button class="sec" onclick="regen('${c.id}')">Re-write SEO</button>`:''}
 <select id="mp" style="width:auto"><option ${((c.privacy||PRIV)==='private')?'selected':''}>private</option><option ${((c.privacy||PRIV)==='unlisted')?'selected':''}>unlisted</option><option ${((c.privacy||PRIV)==='public')?'selected':''}>public</option></select></div>
-<div class="row" style="margin-top:14px">${posted?'':`<button ${busy||!gen?'disabled':''} title="${gen?'':'Generate first'}" onclick="post('${c.id}')">Post to YouTube</button><button class="sec" onclick="save('${c.id}').then(()=>approve('${c.id}',${!c.approved}))">${c.approved?'✓ Approved for auto-queue (undo)':'Approve for auto-queue'}</button>`}<button class="sec" onclick="starTog('${c.id}',${!c.star})">${c.star?'⭐ Starred (undo)':'☆ Star'}</button><button class="del" onclick="del('${c.id}')">Delete</button></div>${c.hype!=null?`<div class="mut" style="margin-top:6px">Agent: ${c.hype}/10 - ${esc(c.hype_label||'')}</div>`:''}${live}</div>`}
+<div class="row" style="margin-top:14px">${posted?`<button class="sec" onclick="unpost('${c.id}')">↩ Mark as not posted (undo)</button>`:`<button ${busy||!gen?'disabled':''} title="${gen?'':'Generate first'}" onclick="post('${c.id}')">Post to YouTube</button><button class="sec" onclick="save('${c.id}').then(()=>approve('${c.id}',${!c.approved}))">${c.approved?'✓ Approved for auto-queue (undo)':'Approve for auto-queue'}</button><input type="datetime-local" id="qat" style="width:auto" title="When to post"><button class="sec" ${!gen?'disabled':''} title="${gen?'Post automatically at this time':'Generate first'}" onclick="enqueue('${c.id}')">Add to queue</button>`}<button class="sec" onclick="starTog('${c.id}',${!c.star})">${c.star?'⭐ Starred (undo)':'☆ Star'}</button><a href="/media/${c.id}/clip.mp4" download="${c.id}.mp4" style="text-decoration:none"><button class="sec" type="button">⬇ Download</button></a>${c.instagram_id?`<a href="${esc(c.instagram_url||'#')}" target="_blank"><button class="sec" type="button">📸 On Instagram</button></a><button class="sec" onclick="igUndo('${c.id}')">↩ Not on Instagram</button>`:`<button class="sec" ${(!IGS.configured||!gen||(c.ig_post&&c.ig_post.state==='posting'))?'disabled':''} title="${!IGS.configured?'Connect Instagram first (secrets/keys.env)':!gen?'Generate first':IGS.public_url?'Post this Reel now':'Waiting for the public video URL: '+esc(IGS.msg||'')}" onclick="igPost('${c.id}')">${c.ig_post&&c.ig_post.state==='posting'?'Posting to Instagram…':'Post to Instagram'}</button>`}${c.ig_post&&c.ig_post.state==='error'?`<span class="mut" style="color:#e5484d">${esc(c.ig_post.error)}</span>`:''}<button class="del" onclick="del('${c.id}')">Delete</button></div>${c.hype!=null?`<div class="mut" style="margin-top:6px">Agent: ${c.hype}/10 - ${esc(c.hype_label||'')}</div>`:''}${live}</div>`}
 function mini(c){const star=`<span class="pill ${c.star?'ok':''}" style="left:auto;right:6px;cursor:pointer" title="${esc(c.hype_label||'star this clip')}" onclick="starTog('${c.id}',${!c.star},event)">${c.star?'⭐':'☆'}${c.hype!=null?' '+c.hype:''}</span>`;const st=c.status==='posted'?'<span class="pill ok">posted</span>':c.approved?'<span class="pill ok">approved</span>':'<span class="pill new">review</span>';
- return `<div class="mini" onclick="openM('${c.id}')"><div class="im" style="background-image:url('/media/${c.id}/${c.thumbnail?'thumbnail.jpg?v='+c.thumb_v:'clip.jpg'}')">${st}${star}</div><div class="tt">${esc(c.title)}</div></div>`}
+ return `<div class="mini" onclick="openM('${c.id}')"><div class="im" style="background-image:url('/api/thumb/${c.id}?v=${c.thumb_v||0}')">${st}${star}<div class="tkov" data-tk="${c.id}"></div></div><div class="tt">${esc(c.title)}</div></div>`}
 let PRIV='private';
-async function poll(force){try{const s=await api('/state');CL=s.clips;KEYS=s.keys;$('nokey').style.display=s.keys.gemini?'none':'block';BUD=s.budget;if(TAB==='insights')drawIns();PRIV=s.youtube.privacy;
+let POLLING=false;
+async function poll(force){if(POLLING&&!force)return;POLLING=true;try{await poll2(force)}finally{POLLING=false}}   // never pile requests up
+async function poll2(force){try{const s=await api('/state');setTasks(s.tasks||{});CL=s.clips;KEYS=s.keys;$('nokey').style.display=s.keys.gemini?'none':'block';BUD=s.budget;if(TAB==='insights')drawIns();PRIV=s.youtube.privacy;
  $('mode').value=s.mode;$('privacy').value=s.youtube.privacy;$('folder').textContent=s.folder;
  $('bud').innerHTML='AI $'+s.budget.spent.toFixed(2)+' / $'+s.budget.cap;$('bud').className='pill '+(s.budget.spent>=s.budget.cap?'s-error':s.budget.warn?'s-running':'');$('bud').title=JSON.stringify(s.budget.by)+' | calls '+s.budget.calls+' | tokens in/out '+s.budget.tokens_in+'/'+s.budget.tokens_out;$('ap').checked=s.autopost.enabled;$('apmsg').textContent=s.autopost.enabled?'· '+s.autopost.msg+(s.autopost.posted_in_window!=null?` (${s.autopost.posted_in_window}/${s.autopost.max} per ${s.autopost.hours}h)`:''):'';
  $('yt').innerHTML=s.youtube.authed?`YouTube ✓ ${esc(s.youtube.channel)} · <a href="#" onclick="ylogout();return false">log out</a>`:(s.youtube.configured?'<a href="#" onclick="yauth();return false">Log in with YouTube</a>':'YouTube: add secrets/client_secret.json');
  $('jobs').innerHTML=s.jobs.slice(0,6).map(j=>`<div class="job"><span class="pill s-${j.status}">${j.status}</span> <span class="url">${esc(j.target.split('/').slice(-1)[0].slice(0,60)||j.target)}</span> · ${j.clips.length} clips<div class="log">${esc(j.log.slice(-2).join(' › '))}</div></div>`).join('')||'<span class="mut">No jobs yet.</span>';
  $('live').innerHTML=s.live.map(l=>`<div class="job row"><span class="pill s-${l.state}">${l.state}</span><span class="url" style="flex:1">${esc(l.name||l.url)}</span><label class="mut" title="One cheap AI call per 10-min chunk rates the loudest moments; hype ones become star clips"><input type="checkbox" style="width:auto" ${l.star_agent?'checked':''} onchange="agentTog('${esc(l.url)}',this.checked)"> ⭐ humour agent</label><button class="del" onclick="rmLive('${esc(l.url)}')">remove</button></div>`).join('')||'<span class="mut">No streams added.</span>';
- $('count').textContent='('+s.clips.length+')';
+ $('count').textContent='('+s.clips.length+')';IGS=s.instagram||{};QU=s.queue;drawQueue();if(TAB==='schedule')drawCal();
  const ns=s.clips.map(c=>c.id+c.star+c.hype+c.stream+c.status+c.approved+c.title+c.thumb_v).join('|');
  if(ns!==sig){sig=ns;drawClips()}
- if(cur){if(force&&!editing)renderM(true);else renderM(false)}
+ if(cur){if(force&&!editing){renderM(true);paintTasks()}else renderM(false)}
 }catch(e){}}
 tab((location.hash||'#clips').slice(1));poll();setInterval(poll,2500);
 </script></body></html>
