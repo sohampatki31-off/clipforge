@@ -238,7 +238,19 @@ clips/, data/      output and runtime data (git-ignored)
 ## Copyright and channel safety
 Clipping other people's videos can lead to Content ID claims, copyright strikes or "reused content" demonetisation. Use sources you have permission for, Rockstar's official trailers under their fan-content policy, or your own footage. Every description credits the source channel (`seo.credit_source`). Start with `privacy: private`, review clips, and keep upload volume modest. This project is not affiliated with Rockstar Games or Take-Two Interactive; Grand Theft Auto is their trademark.
 
+## What this version adds
+Built on top of the original ClipForge (see credits below):
+
+- **Manual posting plan.** An *Approved* tab where you order the clips, and a *Plan* tab where you pick 0 to 10 posts per day. Four posts fall in your daily windows and one at a random odd hour (afternoon, late night, after midnight, early morning). Nothing is scheduled until you press *Apply schedule*.
+- **Covers you can steer.** Write what a clip is really about, in any language, and the AI rewrites the title, description and tags from your note and draws a cover from it. Covers use free image models in order: Cloudflare FLUX (through FreeLLMAPI), your own NVIDIA keys (`secrets/image_keys.env`), then Pollinations FLUX. Jobs run in the background with a live progress bar.
+- **Live streams.** Chat recording through the YouTube API, chat as a clip-picking signal, cloud speech recognition for Hindi and Marathi, a separate worker that clips recorded pieces, and a recorder cap.
+- **Research and metadata agent.** Quota-limited YouTube research, a guarded title and hashtag writer (see `RESEARCH_METADATA_AGENT_SPEC.md`).
+- **Instagram without your computer.** `cloudposter/` is a small Cloudflare Worker with R2 storage that posts your Reels at their slot times, one at a time and at least 25 minutes apart. It stays inside Cloudflare's free tier and starts in a dry-run mode. See `cloudposter/README.md`.
+- Free-tier guards everywhere: caps on stored bytes, upload counts and AI spend.
+
 ## Credits and licence
+The first release of this code base is [jatinvaira/clipforge](https://github.com/jatinvaira/clipforge) (MIT); its commit history is kept in this repository, and its licence and copyright notice stay in `LICENSE`. The additions listed above were made afterwards.
+
 This project is released under the [MIT licence](LICENSE). Third-party notices are in [NOTICE.md](NOTICE.md).
 
 The code in this repository was written independently. The following open-source projects were **studied for ideas** (no source code was copied); they deserve credit for the approaches:
