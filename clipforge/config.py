@@ -11,10 +11,20 @@ CONFIG_EXAMPLE = ROOT / "config.example.yaml"  # tracked defaults, copied on fir
 PROMPTS = ROOT / "prompts"
 
 
+_CACHE = {"key": None, "cfg": None}
+
+
 def load():
+    """config.yaml, parsed once and re-read only when the file changes (it was being parsed many times per request).
+    Every caller gets its own copy, so changing the returned dict never changes the cache."""
+    import copy
     if not CONFIG_FILE.exists() and CONFIG_EXAMPLE.exists():
         CONFIG_FILE.write_text(CONFIG_EXAMPLE.read_text())
-    return yaml.safe_load(CONFIG_FILE.read_text()) or {}
+    st = CONFIG_FILE.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    if _CACHE["key"] != key:
+        _CACHE["cfg"], _CACHE["key"] = yaml.safe_load(CONFIG_FILE.read_text()) or {}, key
+    return copy.deepcopy(_CACHE["cfg"])
 
 
 def save(cfg):
@@ -38,12 +48,15 @@ FFMPEG = "/usr/bin/ffmpeg" if os.path.exists("/usr/bin/ffmpeg") else "ffmpeg"
 
 
 def _load_keys():
-    f = SECRETS / "keys.env"   # lines like GEMINI_API_KEY=xxxx  /  ANTHROPIC_API_KEY=xxxx
-    if f.exists():
-        for line in f.read_text().splitlines():
-            if "=" in line and not line.strip().startswith("#"):
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip("'\""))
+    for name in ("keys.env", "image_keys.env", "cloud.env"):   # lines like GEMINI_API_KEY=xxxx  /  NVIDIA_API_KEY=xxxx (image_keys.env: covers)
+        f = SECRETS / name
+        if f.exists():
+            for line in f.read_text().splitlines():
+                if "=" in line and not line.strip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    v = v.strip().strip("'\"")
+                    if v:                                  # an empty template line must not hide a real value
+                        os.environ.setdefault(k.strip(), v)
 
 
 _load_keys()
