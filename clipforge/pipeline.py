@@ -22,19 +22,41 @@ def _log(j, msg):
 
 
 def download(url, j):
-    _log(j, "Downloading with yt-dlp…")
-    out = config.SOURCES / "%(id)s.%(ext)s"
+    sec = j["opts"].get("section")                     # [start_s, end_s]: fetch only this part of a long stream
+    _log(j, "Downloading with yt-dlp…" if not sec else f"Downloading only {int(sec[0]) // 60}-{int(sec[1]) // 60} min of the stream…")
+    out = config.SOURCES / ("%(id)s.%(ext)s" if not sec else f"%(id)s_s{int(sec[0])}.%(ext)s")
     cmd = [sys.executable, "-m", "yt_dlp", "--js-runtimes", "node", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b",
            "--merge-output-format", "mp4", "--write-info-json", "-o", str(out), "--print", "after_move:filepath", url]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError("yt-dlp failed: " + r.stderr[-300:])
-    path = Path(r.stdout.strip().splitlines()[-1])
-    info = {}
-    ij = path.with_suffix(".info.json")
-    if ij.exists():
-        info = json.loads(ij.read_text())
-    return path, info
+    ck = config.ROOT / "secrets" / "cookies.txt"        # optional: a YouTube login exported from the browser, for "confirm you're not a bot" blocks
+    if ck.exists():
+        cmd[-1:-1] = ["--cookies", str(ck)]
+    if sec:
+        # copy the section as it is (cut at the nearest keyframe, a few seconds off at most); the exact-cut option re-encodes
+        # the whole section and took hours for 45 minutes of 1080p
+        cmd[-1:-1] = ["--download-sections", f"*{int(sec[0])}-{int(sec[1])}"]
+    for attempt in range(3):                           # a dropped connection can leave a short file that still looks finished
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode:
+            err = "yt-dlp failed: " + r.stderr[-300:]
+        else:
+            path = Path(r.stdout.strip().splitlines()[-1])
+            err = None
+            ij = path.with_suffix(".info.json")
+            info = json.loads(ij.read_text()) if ij.exists() else {}
+            want = (sec[1] - sec[0]) if sec else info.get("duration")
+            if want:
+                try:
+                    got = layout_mod.probe(path)[2]
+                    if got < 0.9 * float(want):
+                        err = f"download incomplete: {int(got)} s of {int(want)} s"
+                        path.unlink(missing_ok=True)
+                except Exception as e:
+                    err = f"downloaded file is unreadable: {str(e)[:80]}"
+                    path.unlink(missing_ok=True)
+            if not err:
+                return path, info
+        _log(j, f"{err}; retry {attempt + 1}/3" if attempt < 2 else err)
+    raise RuntimeError(err)
 
 
 def slug(s):
@@ -57,9 +79,23 @@ def process(j):
             return
     src = {"title": info.get("title") or j["opts"].get("title") or path.stem, "channel": info.get("uploader") or j["opts"].get("channel", ""),
            "url": info.get("webpage_url") or j["opts"].get("url", "")}
+    if j["opts"].get("game"):
+        src["game"] = j["opts"]["game"]                  # e.g. "GTA 6": lets the title writer use the game's hashtags for a live stream
     cfg_run = json.loads(json.dumps(cfg))
     if j["opts"].get("mode"):
         cfg_run["clip"]["mode"] = j["opts"]["mode"]
+    if j["opts"].get("captions") is False or str(info.get("language") or "").lower().startswith("hi"):
+        cfg_run["clip"]["captions"] = False             # Hindi streams: no captions (the speech model is English-only)
+        _log(j, "Captions off for this source")
+    if "asr_language" in j["opts"]:                     # per-stream speech settings (Hindi / Marathi streams need a multilingual model)
+        cfg_run["asr"]["language"] = j["opts"]["asr_language"]          # None = let Whisper detect the language
+    if j["opts"].get("asr_model"):
+        cfg_run["asr"]["model"] = j["opts"]["asr_model"]
+    if j["opts"].get("max_clips"):
+        cfg_run["clip"]["max_per_source"] = int(j["opts"]["max_clips"])
+    cam = j["opts"].get("cam")                          # preset face-cam box [x, y, w, h] for a stream whose cam is always in the same place
+    if cam and not path.with_suffix(".layout.json").exists():
+        path.with_suffix(".layout.json").write_text(json.dumps({"cam": cam}))
     lay = layout_mod.get(path) if cfg_run["clip"]["mode"] == "shorts" else None
     _log(j, f"Face cam: {lay['cam'] if lay and lay['cam'] else 'not found'}")
     wins = analyze.find_clips(path, info, cfg_run, lambda m: _log(j, m))
@@ -78,8 +114,14 @@ def process(j):
         cid = f"{stamp}_{slug(src['title'])}_{i:02d}"
         d = store.folder(cid)
         d.mkdir(parents=True, exist_ok=True)
+        try:                                         # webcam-only scenes get the full 9:16 frame instead of an empty cam panel
+            fcam = (layout_mod.fullcam_scenes(path, w["start"], w["end"], overlay=lay.get("overlay"))
+                    if lay and lay.get("cam") else None)
+        except Exception as e:
+            _log(j, f"full-cam scene check skipped: {e}")
+            fcam = None
         render.render(path, w["start"], w["end"], d / "clip.mp4", cfg_run["clip"]["mode"],
-                      w["segments"], cfg_run["clip"]["captions"], lay)
+                      w["segments"], cfg_run["clip"]["captions"], lay, fcam)
         dur = w["end"] - w["start"]
         subprocess.run([config.FFMPEG, "-y", "-v", "error", "-ss", str(dur * 0.4), "-i", str(d / "clip.mp4"), "-frames:v", "1", "-vf", "scale=360:-2", str(d / "clip.jpg")])
         meta = {"title": seo.generate_title({"transcript": w["transcript"]}, cfg_run), "description": "", "tags": [], "thumb_text": ""}
@@ -87,6 +129,15 @@ def process(j):
                     mode=cfg_run["clip"]["mode"], created=datetime.datetime.now().isoformat(timespec="seconds"))
         store.save(cid, meta)
         j["clips"].append(cid)
+        if j["opts"].get("defer_metadata"):      # the live worker writes all titles/covers of a piece in parallel after rendering
+            _log(j, f"Clip {i}/{len(wins)}: rendered")
+            continue
+        try:                       # never leave the placeholder title: write the real title, description, tags and cover now
+            from . import generate
+            _log(j, f"Clip {i}/{len(wins)}: writing title, description and cover…")
+            meta = generate.generate_all(cid, force_title=True)
+        except Exception as e:     # model busy: the clip stays "not generated" (the Generate button / retry fills it in later)
+            _log(j, f"Title will be written later ({str(e)[:90]})")
         _log(j, f"Clip {i}/{len(wins)}: {meta['title']}")
         if cfg["youtube"]["auto_upload"] or j["opts"].get("auto_upload"):
             try:
@@ -96,6 +147,13 @@ def process(j):
                 _log(j, f"Upload failed: {e}")
     if kind != "url":
         store.mark_processed(Path(path).resolve())
+    elif cfg["clip"].get("delete_source_after", True) and j["clips"]:
+        try:                                            # the clips are rendered: the big downloaded video is no longer needed
+            size = Path(path).stat().st_size
+            Path(path).unlink()
+            _log(j, f"Deleted the downloaded source ({size / 1e9:.1f} GB); the clips are kept")
+        except OSError as e:
+            _log(j, f"Could not delete the source: {e}")
     j["status"] = "done"
 
 
