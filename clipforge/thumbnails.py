@@ -7,7 +7,20 @@ import subprocess, tempfile, time
 from pathlib import Path
 from . import config, store, ai
 
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+def _font():
+    for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/impact.ttf", "C:/Windows/Fonts/arialbd.ttf",
+              "/System/Library/Fonts/Supplemental/Arial Bold.ttf"):
+        if Path(f).exists():
+            return f
+    return "C:/Windows/Fonts/arialbd.ttf"
+
+
+def _ff(path):
+    """Path for an ffmpeg filter option: forward slashes and a doubly-escaped drive colon (C\\:/...)."""
+    return str(path).replace("\\", "/").replace(":", "\\\\:")
+
+
+FONT = _font()
 SPEC = {
     "portrait": dict(w=1080, h=1920, aspect="9:16", ref="720:1280",
                      fmt="Aspect ratio: PORTRAIT 9:16 (vertical, for YouTube Shorts), 1080 x 1920. Keep all text inside the top 60% of the image and away from the right edge (Shorts buttons cover the bottom and right)."),
@@ -71,8 +84,16 @@ def _finish(raw_path, dest, crop, spec):
     subprocess.run([config.FFMPEG, "-y", "-v", "error", "-i", str(raw_path), "-vf", vf, "-q:v", "2", str(dest)], check=True)
 
 
-def make(cid, prompt=None):
+def make(cid, prompt=None, headline=None, progress=None):
     cfg = config.load()["thumbnail"]
+    if cfg.get("provider") == "freellm":          # AI-drawn background (free router) + our own headline text
+        try:                                      # here `prompt` is the scene description the user can edit on the website
+            from . import cover
+            return cover.make(cid, headline=headline, scene=prompt, progress=progress)["by"]
+        except Exception as e:
+            if isinstance(e, cover.ImageQuotaError) or str(store.load(cid).get("thumbnail_by", "")) == "cover-ai":
+                raise                              # keep the existing AI cover; the website shows why nothing changed
+            print("cover failed, using the frame thumbnail:", e)
     orient = cfg.get("orientation", "portrait")
     spec = SPEC[orient]
     meta = store.load(cid)
@@ -100,7 +121,7 @@ def make(cid, prompt=None):
         half = (len(wds) + 1) // 2
         tf.write_text(" ".join(wds[:half]) + "\n" + " ".join(wds[half:]))
         pos = "y=170" if orient == "portrait" else "y=h-text_h-80"
-        vf = (f"drawtext=fontfile={FONT}:textfile={tf}:fontsize={130 if orient == 'portrait' else 110}:fontcolor=white:borderw=10:"
+        vf = (f"drawtext=fontfile={_ff(FONT)}:textfile={_ff(tf)}:fontsize={130 if orient == 'portrait' else 110}:fontcolor=white:borderw=10:"
               f"bordercolor=black:line_spacing=10:x=(w-text_w)/2:{pos},eq=saturation=1.3:contrast=1.08")
         subprocess.run([config.FFMPEG, "-y", "-v", "error", "-i", str(base), "-vf", vf, "-q:v", "2", str(dest)], check=True)
     store.update(cid, thumbnail=True, thumbnail_by=used, thumb_v=int(time.time()), thumb_text=text,
