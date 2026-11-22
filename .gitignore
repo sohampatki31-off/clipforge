@@ -16,3 +16,14 @@ clips/
 .venv/
 __pycache__/
 *.pyc
+
+# node / Cloudflare Worker tooling
+node_modules/
+.wrangler/
+.dev.vars
+package-lock.json.bak
+
+# local exports, logs, scratch
+exports/
+install.log
+*.log
