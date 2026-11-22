@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review hub: ClipForge + clipops</title>
+<style>
+:root{--bg:#0e0f13;--card:#171922;--line:#272a36;--tx:#e8e9ee;--mut:#8b90a0;--acc:#ff4d3d;--ok:#2fbf71;--warn:#f0b429;--cf:#4da3ff;--co:#c77dff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#0e0f13ee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0;margin-right:6px}a{color:var(--cf)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{background:transparent;color:var(--mut);border:0;padding:7px 12px;cursor:pointer;font:inherit}
+.seg button.on{background:var(--line);color:var(--tx)}
+input[type=search]{background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 10px;min-width:200px}
+button.act{background:var(--acc);border:0;color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.act:disabled{opacity:.4;cursor:default}button.sec{background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+.stats{color:var(--mut);font-size:12px;margin-left:auto}.err{background:#3a1d1d;border:1px solid #6b2a2a;color:#ffb4b4;padding:8px 20px;font-size:13px}
+main{padding:18px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;position:relative}
+.card.sel{outline:2px solid var(--acc)}.pv{aspect-ratio:9/16;background:#000 center/cover no-repeat;position:relative}
+.pv video{width:100%;height:100%;object-fit:cover;display:block}
+.tag{position:absolute;top:8px;left:8px;font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:#000a}
+.tag.cf{color:var(--cf)}.tag.co{color:var(--co)}.st{position:absolute;top:8px;right:8px;font-size:11px;padding:2px 7px;border-radius:99px;background:#000a}
+.st.approved{color:var(--ok)}.st.posted{color:var(--warn)}.st.rejected{color:#ff7777}
+.cb{position:absolute;bottom:8px;left:8px;width:20px;height:20px;accent-color:var(--acc)}
+.score{position:absolute;bottom:8px;right:8px;font-size:11px;background:#000a;padding:2px 7px;border-radius:99px}
+.bd{padding:9px 10px 11px;display:flex;flex-direction:column;gap:5px;flex:1}.t{font-weight:600;font-size:13px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.m{color:var(--mut);font-size:12px}.row{display:flex;gap:6px;margin-top:auto}.row button{flex:1;padding:6px 4px;font-size:12px}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:60px 0}
+#modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:10;padding:20px}
+#modal.on{display:flex}.box{background:var(--card);border:1px solid var(--line);border-radius:14px;max-width:880px;width:100%;max-height:92vh;overflow:auto;display:grid;grid-template-columns:300px 1fr;gap:18px;padding:16px}
+.box video{width:300px;aspect-ratio:9/16;background:#000;border-radius:10px}.box h2{margin:0 0 8px;font-size:18px}.box p{white-space:pre-wrap;color:#c8cad4;margin:6px 0}
+.k{color:var(--mut);font-size:12px;margin-top:10px}@media(max-width:720px){.box{grid-template-columns:1fr}.box video{width:100%}}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222532;border:1px solid var(--line);padding:10px 16px;border-radius:10px;display:none;z-index:20}
+</style></head><body>
+<header>
+ <h1>Review hub</h1>
+ <div class="seg" id="fTool"><button data-v="all" class="on">All</button><button data-v="clipforge">ClipForge</button><button data-v="clipops">clipops</button></div>
+ <div class="seg" id="fSt"><button data-v="review" class="on">To review</button><button data-v="approved">Approved</button><button data-v="posted">Posted</button><button data-v="all">All</button></div>
+ <input type="search" id="q" placeholder="Search title, source, hook…">
+ <button class="act" id="bulk" disabled onclick="bulkApprove()">Approve selected</button>
+ <button class="sec" onclick="selAll()">Select all shown</button>
+ <span class="stats" id="stats"></span>
+ <a href="/" title="ClipForge">ClipForge</a> · <a href="http://localhost:8765/" target="_blank" title="clipops">clipops</a>
+</header>
+<div id="errs"></div>
+<main id="grid"></main>
+<div id="modal" onclick="if(event.target===this)closeM()"><div class="box" id="box"></div></div>
+<div id="toast"></div>
+<script>
+let ALL=[],TOOL='all',ST='review',Q='',SEL=new Set(),BUSY=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const when=iso=>iso?new Date(iso).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',4200)}
+async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});if(!r.ok)throw new Error((await r.text()).slice(0,200));return r.json()}
+async function load(){
+  try{const d=await api('/api/hub/clips');ALL=d.items;
+    $('errs').innerHTML=Object.entries(d.errors).map(([k,v])=>`<div class="err">${esc(k)} is not answering (${esc(v)}). Its clips are hidden until it is back.</div>`).join('');
+    const c=d.counts,n=(t,s)=>(c[t]&&c[t][s])||0;
+    $('stats').textContent=`ClipForge: ${n('clipforge','review')} to review, ${n('clipforge','approved')} approved · clipops: ${n('clipops','review')} to review, ${n('clipops','approved')} approved`;
+    const sig=JSON.stringify(d.items.map(x=>[x.key,x.status,x.title,x.scheduled_at,x.thumb]));
+    if(sig!==load.sig){load.sig=sig;draw()}}catch(e){$('errs').innerHTML=`<div class="err">${esc(e.message)}</div>`}}
+function shown(){const q=Q.toLowerCase();return ALL.filter(x=>(TOOL==='all'||x.tool===TOOL)&&(ST==='all'||x.status===ST)&&(!q||(x.title+' '+x.source+' '+x.hook+' '+x.channel).toLowerCase().includes(q)))}
+function card(x){
+  const sel=SEL.has(x.key),canAct=x.status!=='posted';
+  const pv=x.thumb?`style="background-image:url('${x.thumb}')"`:'';
+  const media=x.thumb?'':`<video data-src="${x.video}#t=1" muted preload="none" playsinline></video>`;
+  const sch=x.scheduled_at?`<div class="m">Scheduled ${esc(when(x.scheduled_at))}</div>`:'';
+  return `<div class="card ${sel?'sel':''}" onclick="openM('${x.key}')"><div class="pv" ${pv}>${media}
+   <span class="tag ${x.tool==='clipforge'?'cf':'co'}">${x.tool==='clipforge'?'ClipForge':'clipops'}</span><span class="st ${x.status}">${x.status==='review'?'to review':x.status}</span>
+   ${canAct?`<input class="cb" type="checkbox" ${sel?'checked':''} onclick="event.stopPropagation();pick('${x.key}',this.checked)">`:''}
+   <span class="score">${x.score||0}</span></div>
+   <div class="bd"><div class="t">${esc(x.title)}</div><div class="m">${esc(x.source).slice(0,52)} · ${x.duration}s</div>${sch}
+   <div class="row">${canAct?(x.status==='approved'?`<button class="sec" onclick="event.stopPropagation();act('${x.key}','unapprove')">Un-approve</button>`
+     :`<button class="act" onclick="event.stopPropagation();act('${x.key}','approve')">Approve</button>${x.tool==='clipops'?`<button class="sec" onclick="event.stopPropagation();act('${x.key}','reject')">Reject</button>`:''}`):`<a href="${x.youtube_url||x.native}" target="_blank" onclick="event.stopPropagation()">open</a>`}</div></div></div>`}
+const IO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const v=e.target;v.src=v.dataset.src;v.preload='metadata';v.addEventListener('loadeddata',()=>{try{v.currentTime=Math.min(1,(v.duration||2)/2)}catch(_){}},{once:true});IO.unobserve(v)}}),{rootMargin:'400px'});
+function draw(){const l=shown();$('grid').innerHTML=l.length?l.map(card).join(''):'<div class="empty">Nothing here with these filters.</div>';
+  document.querySelectorAll('#grid video[data-src]').forEach(v=>IO.observe(v));
+  $('bulk').disabled=!SEL.size;$('bulk').textContent=SEL.size?`Approve ${SEL.size} selected`:'Approve selected'}
+function pick(k,on){on?SEL.add(k):SEL.delete(k);draw()}
+function selAll(){shown().filter(x=>x.status==='review').forEach(x=>SEL.add(x.key));draw()}
+const find=k=>ALL.find(x=>x.key===k);
+const pickOf=k=>{const x=find(k);return {tool:x.tool,id:x.id}};
+async function act(k,action){if(BUSY)return;BUSY=true;try{const r=await api('/api/hub/approve',{items:[pickOf(k)],action});report(r,action)}catch(e){toast(e.message)}BUSY=false;SEL.delete(k);load()}
+async function bulkApprove(){if(BUSY||!SEL.size)return;BUSY=true;try{const r=await api('/api/hub/approve',{items:[...SEL].filter(k=>find(k)).map(pickOf),action:'approve'});report(r,'approve');SEL.clear()}catch(e){toast(e.message)}BUSY=false;load()}
+function report(r,a){const ok=r.results.filter(x=>x.ok).length,bad=r.results.filter(x=>!x.ok);
+  let t=`${ok} ${a==='approve'?'approved':a==='reject'?'rejected':'un-approved'}`;
+  if(r.scheduled&&r.scheduled.created)t+=`, ${r.scheduled.created} ClipForge clip(s) put into the next posting windows`;
+  if(bad.length)t+=` · ${bad.length} failed: ${bad[0].error}`;toast(t)}
+function openM(k){const x=find(k);if(!x)return;$('box').innerHTML=`<video src="${x.video}" controls autoplay playsinline></video><div>
+  <h2>${esc(x.title)}</h2><div class="m"><b style="color:var(--${x.tool==='clipforge'?'cf':'co'})">${x.tool}</b> · ${esc(x.status)} · score ${x.score} · ${x.duration}s${x.has_captions?'':' · no captions'}</div>
+  <p>${esc(x.description)}</p><div class="k">Source: ${esc(x.source)}${x.channel?' ('+esc(x.channel)+')':''}</div>${x.hook?`<div class="k">Hook / headline: ${esc(x.hook)}</div>`:''}
+  ${x.hashtags.length?`<div class="k">${esc(x.hashtags.slice(0,8).join(' '))}</div>`:''}${x.scheduled_at?`<div class="k">Scheduled: ${esc(when(x.scheduled_at))}</div>`:''}
+  <div class="row" style="margin-top:14px;max-width:360px">${x.status==='posted'?'':x.status==='approved'?`<button class="sec" onclick="act('${x.key}','unapprove');closeM()">Un-approve</button>`:`<button class="act" onclick="act('${x.key}','approve');closeM()">Approve</button>${x.tool==='clipops'?`<button class="sec" onclick="act('${x.key}','reject');closeM()">Reject</button>`:''}`}
+  <a href="${x.native}" target="_blank" style="align-self:center;margin-left:auto">open in ${x.tool}</a></div></div>`;$('modal').classList.add('on')}
+function closeM(){$('modal').classList.remove('on');$('box').innerHTML=''}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
+document.querySelectorAll('#fTool button').forEach(b=>b.onclick=()=>{TOOL=b.dataset.v;document.querySelectorAll('#fTool button').forEach(x=>x.classList.toggle('on',x===b));draw()});
+document.querySelectorAll('#fSt button').forEach(b=>b.onclick=()=>{ST=b.dataset.v;document.querySelectorAll('#fSt button').forEach(x=>x.classList.toggle('on',x===b));draw()});
+$('q').oninput=e=>{Q=e.target.value;draw()};
+load();setInterval(()=>{if(!BUSY&&!$('modal').classList.contains('on'))load()},20000);
+</script></body></html>
