@@ -69,3 +69,82 @@ def get(path):
         f.write_text(json.dumps(d))
     d["size"] = [W, H]
     return d
+
+
+def _overlay_scenes(path, start, end, overlay, fps=2, min_sat=105, min_len=0.9):
+    """Webcam-only scenes found by the corner overlay's coloured border: it is saturated while the game is shown and
+    vanishes when the cam fills the frame. overlay = [x, y, w, h] of the overlay's outer edge in source pixels
+    (set it in <source>.layout.json as "overlay")."""
+    import cv2
+    W, H, _ = probe(path)
+    s = 960 / W
+    ox, oy, ow, oh = (v * s for v in overlay)
+    tmp = Path(tempfile.mkdtemp())
+    subprocess.run([config.FFMPEG, "-y", "-v", "error", "-ss", str(start), "-t", str(end - start), "-i", str(path),
+                    "-vf", f"fps={fps},scale=960:-2", str(tmp / "%04d.jpg")])
+    sat = []
+    for f in sorted(tmp.glob("*.jpg")):
+        img = cv2.imread(str(f))
+        if img is None:
+            continue
+        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        top = hsv[int(oy):int(oy) + 7, int(ox) + 2:int(ox + ow)][..., 1].mean()
+        left = hsv[int(oy) + 3:int(oy + oh), int(ox):int(ox) + 6][..., 1].mean()
+        sat.append(max(top, left))
+    full = [v < min_sat for v in sat]
+    sm = [sum(full[max(0, k - 1):k + 2]) >= 2 for k in range(len(full))]          # 3-sample majority smooths one-frame blips
+    iv, t0 = [], None
+    for k, v in enumerate(sm + [False]):
+        if v and t0 is None:
+            t0 = k / fps
+        elif not v and t0 is not None:
+            iv.append([round(t0, 2), round(k / fps, 2)])
+            t0 = None
+    return {"intervals": [i for i in iv if i[1] - i[0] >= min_len], "x": 0.5}
+
+
+def fullcam_scenes(path, start, end, fps=2, min_face=0.30, overlay=None):
+    """Stretches of the clip where the streamer's webcam fills the whole frame (a large face, e.g. between rounds).
+    Returns {"intervals": [[t0, t1], ...] (seconds from the clip start), "x": face centre as a fraction of the width}.
+    With `overlay` (the corner cam's outer rectangle) the border colour decides; otherwise a large detected face does.
+    Two samples in a row must agree before the state flips, and an undetected face keeps the previous state."""
+    import cv2
+    if overlay:
+        return _overlay_scenes(path, start, end, overlay, fps)
+    tmp = Path(tempfile.mkdtemp())
+    subprocess.run([config.FFMPEG, "-y", "-v", "error", "-ss", str(start), "-t", str(end - start), "-i", str(path),
+                    "-vf", f"fps={fps},scale=480:-2", str(tmp / "%04d.jpg")])
+    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    obs, xs = [], []
+    for f in sorted(tmp.glob("*.jpg")):
+        img = cv2.imread(str(f))
+        if img is None:
+            obs.append(None)
+            continue
+        faces = casc.detectMultiScale(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 1.1, 6, minSize=(24, 24))
+        if len(faces) == 0:
+            obs.append(None)
+            continue
+        x, y, w, h = max(faces, key=lambda b: b[3])
+        big = h / img.shape[0] >= min_face
+        obs.append(big)
+        if big:
+            xs.append((x + w / 2) / img.shape[1])
+    state, run, states = False, 0, []
+    for o in obs:
+        if o is None or o == state:
+            run = 0
+        else:
+            run += 1
+            if run >= 2:
+                state, run = o, 0
+        states.append(state)
+    iv, t0 = [], None
+    for k, s in enumerate(states + [False]):
+        if s and t0 is None:
+            t0 = k / fps
+        elif not s and t0 is not None:
+            iv.append([round(max(0, t0 - 1 / fps), 2), round(k / fps, 2)])
+            t0 = None
+    iv = [i for i in iv if i[1] - i[0] >= 1.0]
+    return {"intervals": iv, "x": round(float(np.median(xs)), 3) if xs else 0.5}
