@@ -1,0 +1,18 @@
+# ClipForge cloud poster: posts your Instagram Reels at their slot times from Cloudflare, so the laptop can be off.
+name = "clipforge-poster"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "clipforge-reels"
+
+[triggers]
+crons = ["*/5 * * * *"]          # looks at the queue every 5 minutes
+
+[vars]
+DRY_RUN = "false"                # LIVE: posts to Instagram. "true" = pretend (nothing is sent).
+IG_API_HOST = "graph.facebook.com"
+IG_API_VERSION = "v27.0"
+MIN_GAP_MIN = "25"               # never two Reels closer than this
+MAX_LATE_H = "36"                # a Reel this many hours past its slot is skipped, not posted late

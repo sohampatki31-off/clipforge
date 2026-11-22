@@ -1,0 +1,7 @@
+{
+  "name": "clipforge-poster",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/worker.test.js", "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4" }
+}
