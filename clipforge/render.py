@@ -56,38 +56,71 @@ def _even(v):
     return int(v) // 2 * 2
 
 
-def render(src, start, end, out, mode="shorts", segments=None, captions=True, layout=None):
+def _border():
+    """The brand image used instead of a blurred background (data/brand/respawn-relay-banner.png, or config brand.border)."""
+    from . import config
+    p = Path((config.load().get("brand") or {}).get("border") or config.DATA / "brand" / "respawn-relay-banner.png")
+    return p if p.exists() else None
+
+
+def render(src, start, end, out, mode="shorts", segments=None, captions=True, layout=None, fullcam=None, ass_file=None):
+    """fullcam = {"intervals": [[t0, t1], ...], "x": 0..1}: while the streamer's webcam fills the source, show it full 9:16.
+    ass_file: reuse an existing caption file instead of building one from `segments`. The face-cam panel sits on the brand
+    image (never on a blurred copy of the cam) whenever the brand image exists."""
     out = Path(out)
     vertical = mode == "shorts"
     cam = (layout or {}).get("cam")
     W, H = (layout or {}).get("size", (1920, 1080))
     ass = None
-    if captions and segments and any(s.get("words") for s in segments):
+    if captions and ass_file and Path(ass_file).exists():
+        ass = out.with_suffix(".ass")
+        if Path(ass_file).resolve() != ass.resolve():
+            ass.write_bytes(Path(ass_file).read_bytes())
+    elif captions and segments and any(s.get("words") for s in segments):
         ass = out.with_suffix(".ass")
         # captions sit on the lower part of the game panel (clear of the Shorts UI)
         write_ass(segments, ass, vertical, margin_v=1920 - GAME_H + 40 if cam else 480)
     sub = f",ass={ass.name}" if ass else ""
+    border = _border() if (vertical and cam) else None
     if vertical and cam:
         # game: punch-in on the centre, filling the top panel (no letterbox, no blur)
         cw = _even(H * 1080 / GAME_H)
         gx = _even((W - cw) / 2)
+        ov = (layout or {}).get("overlay")              # keep the corner overlay's edge out of the game panel
+        if ov and gx < ov[0] + ov[2] + 6:
+            gx = _even(min(ov[0] + ov[2] + 6, W - cw))
         cx, cy, cwid, chei = cam
-        fc = (f"[0:v]split=3[g][c1][c2];[g]crop={cw}:{H}:{gx}:0,scale=1080:{GAME_H}[game];"
-              f"[c1]crop={cwid}:{chei}:{cx}:{cy},scale=1080:{CAM_H}:force_original_aspect_ratio=increase,crop=1080:{CAM_H},boxblur=30:6[cbg];"
-              f"[c2]crop={cwid}:{chei}:{cx}:{cy},scale=-2:{CAM_H - 60}[cfg];"
-              f"[cbg][cfg]overlay=(W-w)/2:(H-h)/2[cam];[game][cam]vstack{sub}[v]")
+        ivs = [i for i in ((fullcam or {}).get("intervals") or []) if i[1] > i[0]]
+        labels = ["g"] + ([] if border else ["c1"]) + ["c2"] + (["f"] if ivs else [])
+        split = f"[0:v]split={len(labels)}" + "".join(f"[{x}]" for x in labels)
+        if border:      # the brand image fills the panel behind the cam: no blur anywhere
+            cbg = f"[1:v]scale=1080:{CAM_H}:force_original_aspect_ratio=increase,crop=1080:{CAM_H},eq=brightness=-0.08[cbg]"
+        else:
+            cbg = (f"[c1]crop={cwid}:{chei}:{cx}:{cy},scale=1080:{CAM_H}:force_original_aspect_ratio=increase,"
+                   f"crop=1080:{CAM_H},boxblur=30:6[cbg]")
+        base = (f"{split};[g]crop={cw}:{H}:{gx}:0,scale=1080:{GAME_H}[game];{cbg};"
+                f"[c2]crop={cwid}:{chei}:{cx}:{cy},scale=-2:{CAM_H - 60}[cfg];[cbg][cfg]overlay=(W-w)/2:(H-h)/2[cam];")
+        if ivs:     # webcam-only scenes: the streamer fills the 9:16 frame instead of the game + cam panels
+            fw = _even(H * 1080 / 1920)
+            fx = _even(min(max(0, (fullcam.get("x", 0.5)) * W - fw / 2), W - fw))
+            on = "+".join(f"between(t,{a},{b})" for a, b in ivs)
+            fc = (base + f"[game][cam]vstack[A];[f]crop={fw}:{H}:{fx}:0,scale=1080:1920[B];"
+                         f"[A][B]overlay=0:0:enable='{on}'{sub}[v]")
+        else:
+            fc = base + f"[game][cam]vstack{sub}[v]"
     elif vertical:
-        # no face cam found: zoomed game on top, blurred copy below
-        cw = _even(H * 1080 / 1300)
+        # no face cam found: the game fills the whole 9:16 frame (centre crop, no blurred half)
+        cw = _even(H * 1080 / 1920)
         gx = _even((W - cw) / 2)
-        fc = (f"[0:v]split=2[g][b];[g]crop={cw}:{H}:{gx}:0,scale=1080:1300[game];"
-              f"[b]scale=1080:620:force_original_aspect_ratio=increase,crop=1080:620,boxblur=30:6[bot];[game][bot]vstack{sub}[v]")
+        fc = f"[0:v]crop={cw}:{H}:{gx}:0,scale=1080:1920{sub}[v]"
     else:
         fc = "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2" + sub + "[v]"
     # -ss before -i = same zero point as the Whisper audio slice, so caption times line up with the voice
-    cmd = [FFMPEG, "-y", "-v", "error", "-ss", str(start), "-t", str(end - start), "-i", str(Path(src).resolve()),
-           "-filter_complex", fc, "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out.name]
+    cmd = [FFMPEG, "-y", "-v", "error", "-ss", str(start), "-t", str(end - start), "-i", str(Path(src).resolve())]
+    if border:
+        cmd += ["-loop", "1", "-t", str(end - start), "-i", str(border)]
+    cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out.name]
     r = subprocess.run(cmd, cwd=out.parent, capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError(r.stderr[-400:])
