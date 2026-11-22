@@ -113,3 +113,37 @@ budget:
       in: 1.0
       out: 10.0
       image_out: 120.0
+research:                  # research & metadata agent (all values optional; defaults live in clipforge/research/__init__.py)
+  enabled: true
+  region_code: US
+  relevance_language: en
+  max_search_calls_per_run: 30
+  max_video_detail_calls_per_run: 25
+  max_channel_detail_calls_per_run: 10
+  recent_days: 30
+  search_unit_cost: 100    # assume search.list costs 100 units; set 1 if the Cloud Console shows 1
+  daily_search_cap: 35     # our own cap (YouTube's is 100); absolute ceiling 80
+  daily_units_cap: 5000    # research share of the shared 10,000 units/day
+
+# ---- posting plan ---------------------------------------------------------------------------------------------------------------
+queue:
+  manual_plan: true          # approving a clip does NOT schedule it: you order the Approved tab and press "Apply schedule" on the Plan tab
+  extra_slot: true           # every day's last post is a random time outside the windows (afternoon / late night / after midnight / early morning)
+  upload_ahead_days: 7       # clips due within this many days are uploaded to YouTube as scheduled posts
+  windows:                   # posting windows per weekday, [start, end, how many posts]; local time of the computer
+    mon: [['12:00', '14:00', 2], ['19:00', '22:00', 3]]
+    tue: [['11:30', '13:30', 2], ['19:00', '22:00', 3]]
+    wed: [['11:00', '13:00', 2], ['19:30', '22:30', 3]]
+    thu: [['12:00', '14:00', 2], ['19:00', '22:00', 3]]
+    fri: [['11:00', '13:00', 2], ['19:30', '22:30', 3]]
+    sat: [['10:30', '12:30', 2], ['18:00', '21:30', 3]]
+    sun: [['10:30', '12:30', 2], ['18:00', '21:00', 3]]
+
+# ---- Instagram (Reels) ----------------------------------------------------------------------------------------------------------
+instagram:
+  auto_post: false           # post Reels from this computer at each slot (needs IG_USER_ID + IG_ACCESS_TOKEN in secrets/keys.env)
+  cloud: false               # true = the Cloudflare Worker in cloudposter/ posts instead (needs secrets/cloud.env); never both
+
+# ---- covers ---------------------------------------------------------------------------------------------------------------------
+cover:
+  series: ''                 # your channel name, printed small under the cover headline ('' = nothing)
