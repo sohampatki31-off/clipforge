@@ -4,7 +4,8 @@ Setup: Google Cloud console -> enable "YouTube Data API v3" -> OAuth client ID (
 import json, datetime
 from . import config, store
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/youtube.force-ssl"]       # force-ssl: delete / edit our own videos (granted by re-connecting once)
 CLIENT = config.SECRETS / "client_secret.json"
 TOKEN = config.SECRETS / "token.json"
 QUOTA = config.DATA / "uploads.json"
@@ -30,7 +31,7 @@ def creds():
 
 def auth():
     from google_auth_oauthlib.flow import InstalledAppFlow
-    c = InstalledAppFlow.from_client_secrets_file(str(CLIENT), SCOPES).run_local_server(port=8765, open_browser=True)
+    c = InstalledAppFlow.from_client_secrets_file(str(CLIENT), SCOPES).run_local_server(port=0, open_browser=True)    # port 0 = any free port (8765 may be taken by another local app)
     TOKEN.write_text(c.to_json())
     return channel()
 
@@ -38,6 +39,41 @@ def auth():
 def _yt():
     from googleapiclient.discovery import build
     return build("youtube", "v3", credentials=creds(), cache_discovery=False)
+
+
+def can_delete():
+    """True once the saved login includes the force-ssl scope (needs a re-connect after the scope was added)."""
+    try:
+        return "https://www.googleapis.com/auth/youtube.force-ssl" in (json.loads(TOKEN.read_text()).get("scopes") or [])
+    except Exception:
+        return False
+
+
+def delete_video(video_id):
+    """Permanently delete one of OUR videos (videos.delete, 50 quota units). Only called for ids the user approved."""
+    if not can_delete():
+        raise RuntimeError("YouTube login has no delete permission: re-connect YouTube first")
+    _yt().videos().delete(id=video_id).execute()
+
+
+def set_publish_at(video_id, iso_utc):
+    """Change when one of OUR private videos goes public; iso_utc=None removes the schedule (the video stays private on the
+    channel, nobody sees it, nothing is deleted). A private video without a schedule can be scheduled again the same way.
+    Keeps every other status field as it is."""
+    if not can_delete():
+        raise RuntimeError("YouTube login has no edit permission: re-connect YouTube first")
+    yt = _yt()
+    items = yt.videos().list(part="status", id=video_id).execute().get("items") or []
+    if not items:
+        raise RuntimeError(f"{video_id} is not on the channel any more")
+    st = items[0]["status"]
+    if st.get("privacyStatus") != "private":
+        raise RuntimeError(f"{video_id} is already {st.get('privacyStatus')}: not touched")
+    if iso_utc:
+        st["publishAt"] = iso_utc
+    else:
+        st.pop("publishAt", None)
+    yt.videos().update(part="status", body={"id": video_id, "status": st}).execute()
 
 
 def channel():
