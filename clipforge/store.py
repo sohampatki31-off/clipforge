@@ -24,15 +24,32 @@ def _save(cid, meta):
     (d / "tags.txt").write_text(", ".join(meta["tags"]))
 
 
+_TEXT = {}          # meta.json path -> ((mtime_ns, size), text): a file is read again only when it changed
+
+
+def _read(p):
+    st = p.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _TEXT.get(p)
+    if hit and hit[0] == key:
+        return hit[1]
+    t = p.read_text()
+    _TEXT[p] = (key, t)
+    return t
+
+
 def load(cid):
-    return json.loads((folder(cid) / "meta.json").read_text())
+    return json.loads(_read(folder(cid) / "meta.json"))      # parsed fresh every time: callers may change the dict
 
 
 def all_clips():
     out = []
     for d in sorted(config.clips_dir().iterdir(), reverse=True):
-        if (d / "meta.json").exists():
-            out.append(json.loads((d / "meta.json").read_text()))
+        p = d / "meta.json"
+        try:
+            out.append(json.loads(_read(p)))
+        except FileNotFoundError:
+            continue
     return out
 
 
