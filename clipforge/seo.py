@@ -59,9 +59,28 @@ Return ONLY JSON: {{"title": "<=70 chars, main keyword 'GTA 6' near the start, s
     return j["title"], j["description"], j["tags"], j.get("thumb_text", "GTA 6")
 
 
+def _writer_on(cfg):
+    """Research metadata writer: on unless disabled, and only when an AI route exists (template mode stays template)."""
+    from . import research
+    rc = research.cfg()
+    return bool(rc["enabled"] and rc["metadata_writer"] and cfg["seo"]["provider"] != "template"
+                and (os.environ.get("ANTHROPIC_API_KEY") or ai.key() or os.environ.get("FREELLM_API_KEY")))
+
+
 def generate(ctx, cfg=None):
     """ctx: transcript, duration, source{title,channel,url}. Returns dict(title, description, tags)."""
     cfg = cfg or config.load()
+    if _writer_on(cfg):
+        from . import research
+        from .research import writer
+        try:
+            return writer.write(ctx, cfg, cid=ctx.get("cid"))
+        except writer.MetadataUnavailable as e:
+            if research.cfg()["block_on_failure"]:
+                raise RuntimeError(f"metadata unavailable (text model busy or out of quota, will retry): {e}") from e
+        except writer.MetadataRejected as e:
+            if research.cfg()["block_on_failure"]:
+                raise RuntimeError(f"metadata rejected by guardrails: {e}") from e
     use_ai = cfg["seo"]["provider"] != "template" and (os.environ.get("ANTHROPIC_API_KEY") or ai.key())
     try:
         title, desc, tags, thumb = _claude(cfg, ctx) if use_ai else _template(cfg, ctx)
@@ -77,6 +96,8 @@ def generate_title(ctx, cfg=None):
     """Cheap first pass at clip creation: a title only (one tiny AI call, or the free template)."""
     cfg = cfg or config.load()
     t = None
+    if _writer_on(cfg):      # placeholder only: the real title is written with the rest of the metadata, in one guarded call
+        return _template(cfg, ctx)[0][:100]
     if cfg["seo"]["provider"] != "template" and (os.environ.get("ANTHROPIC_API_KEY") or ai.key()):
         try:
             p = (f"Write one YouTube Shorts title (<=70 chars, starts with or contains 'GTA 6', strong hook, no clickbait lies) "
