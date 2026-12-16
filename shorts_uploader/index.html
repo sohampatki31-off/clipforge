@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shorts Uploader</title>
+<style>
+  :root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--fg:#e8eaf0;--mut:#9aa3b2;--acc:#ff3b3b;--ok:#3ecf8e;--warn:#f5b942}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+  header{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  h1{font-size:19px;margin:0} h2{font-size:15px;margin:0 0 10px}
+  main{max-width:980px;margin:0 auto;padding:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end} .row>label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
+  input,select,textarea{background:#0f1115;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit}
+  textarea{width:100%;resize:vertical} input[type=text]{min-width:0}
+  button{background:#2a2f3a;color:var(--fg);border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+  button.primary{background:var(--acc);color:#fff;font-weight:600} button:disabled{opacity:.45;cursor:default}
+  .mut{color:var(--mut)} .ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:#ff7b7b}
+  #drop{border:2px dashed var(--line);border-radius:10px;padding:22px;text-align:center;color:var(--mut)} #drop.over{border-color:var(--acc);color:var(--fg)}
+  .item{display:grid;grid-template-columns:120px 1fr;gap:14px} .item video{width:120px;border-radius:6px;background:#000;aspect-ratio:9/16;object-fit:cover}
+  .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#2a2f3a}
+  .bar{height:6px;background:#2a2f3a;border-radius:4px;overflow:hidden;margin-top:6px} .bar>i{display:block;height:100%;background:var(--acc);width:0}
+  .grow{flex:1;min-width:180px} .hide{display:none!important} .small{font-size:12px}
+  @media(max-width:640px){.item{grid-template-columns:1fr}.item video{width:100px}}
+</style></head><body>
+<header>
+  <h1>Shorts Uploader <span class="mut small">upload existing videos to YouTube Shorts</span></h1>
+  <div id="yt" class="row"></div>
+</header>
+<main>
+  <div id="msg" class="card hide"></div>
+
+  <div class="card">
+    <h2>1. Add your videos</h2>
+    <div id="drop">Drop video files here, or <button id="pick">choose files</button>
+      <input id="file" type="file" accept="video/*" multiple class="hide">
+      <div class="small">Or copy files into the <b>videos</b> folder next to this app and press Rescan. <button id="rescan" class="small">Rescan</button></div>
+      <div id="uploading" class="small"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Pick days and times (optional shortcut)</h2>
+    <div class="mut small" style="margin-bottom:8px">Fills the schedule of every waiting video, in order. Example: start tomorrow, times <code>09:00, 18:00</code> = two videos a day.</div>
+    <div class="row">
+      <label>Start date<input type="date" id="sd"></label>
+      <label class="grow">Times of day (24-hour, comma separated)<input type="text" id="st" value="09:00, 18:00"></label>
+      <label>Time zone<input list="tzs" id="stz" type="text" placeholder="Asia/Kolkata"></label>
+      <button id="fill" class="primary">Fill schedule</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <details><summary><b>Settings</b> <span class="mut small">time zone, privacy, tags, footer</span></summary>
+      <div class="row" style="margin-top:10px">
+        <label>My time zone<input list="tzs" id="s_tz" type="text"></label>
+        <label>Post-now privacy<select id="s_priv"><option>public</option><option>unlisted</option><option>private</option></select></label>
+        <label>Category id<input id="s_cat" type="text" size="4"></label>
+        <label>Max uploads / 24h<input id="s_max" type="number" min="1" style="width:80px"></label>
+        <label><span>Made for kids</span><select id="s_kids"><option value="false">No</option><option value="true">Yes</option></select></label>
+        <label><span>Add #Shorts</span><select id="s_sh"><option value="true">Yes</option><option value="false">No</option></select></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="grow">Tags for every video (comma separated)<input id="s_tags" type="text" style="width:100%"></label>
+      </div>
+      <label class="small mut" style="display:block;margin-top:8px">Footer added to every description (links, credits)<textarea id="s_foot" rows="2"></textarea></label>
+      <button id="s_save" style="margin-top:8px">Save settings</button>
+    </details>
+  </div>
+  <datalist id="tzs"></datalist>
+
+  <div class="row" style="justify-content:space-between;margin:6px 0 10px">
+    <h2 style="margin:0">3. Review and upload</h2>
+    <div><span id="quota" class="mut small"></span> <button id="all" class="primary">Upload all waiting videos</button></div>
+  </div>
+  <div id="list"></div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id); let S=null, sig='';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,opt={}){const r=await fetch(path,{headers:opt.body&&typeof opt.body==='string'?{'Content-Type':'application/json'}:{},...opt});
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.detail||r.statusText); return j}
+function say(t,bad){const m=$('msg');m.textContent=t;m.className='card '+(bad?'err':'ok');setTimeout(()=>m.classList.add('hide'),9000)}
+const go=(fn)=>async(...a)=>{try{await fn(...a)}catch(e){say(e.message,true)}};
+
+function renderYT(){const y=S.youtube,el=$('yt');
+  if(!y.configured) el.innerHTML='<span class="warn">secrets/client_secret.json missing - see START_HERE.md step 4</span>';
+  else if(y.login==='waiting') el.innerHTML='<span class="mut">Finish signing in in the browser tab that opened...</span>';
+  else if(y.authed) el.innerHTML=`<span class="ok">Connected${y.channel?': '+esc(y.channel):''}</span><button id="lo">Disconnect</button>`;
+  else el.innerHTML=`<button class="primary" id="li">Connect YouTube</button>${y.login==='error'?'<span class="err small">'+esc(y.login_error)+'</span>':''}`;
+  if($('li'))$('li').onclick=go(async()=>{await api('/api/youtube/login',{method:'POST'});load()});
+  if($('lo'))$('lo').onclick=go(async()=>{await api('/api/youtube/logout',{method:'POST'});load()});}
+
+function renderSettings(force){const s=S.settings; if(!force&&$('s_tz').dataset.set)return; $('s_tz').dataset.set=1;
+  $('s_tz').value=s.timezone;$('s_priv').value=s.privacy;$('s_cat').value=s.category_id;$('s_max').value=s.max_uploads_per_day;
+  $('s_kids').value=String(s.made_for_kids);$('s_sh').value=String(s.add_shorts_tag);$('s_tags').value=s.default_tags.join(', ');$('s_foot').value=s.description_footer;
+  if(!$('stz').value)$('stz').value=s.timezone;
+  $('tzs').innerHTML=S.timezones.map(t=>`<option value="${esc(t)}">`).join('');}
+
+function card(i){const sc=i.schedule||{}, tz=sc.tz||S.settings.timezone, done=['scheduled','posted'].includes(i.status), lock=done||i.status==='uploading';
+  const badge={queued:'waiting',uploading:'uploading',scheduled:'scheduled on YouTube',posted:'posted',error:'failed'}[i.status]||i.status;
+  return `<div class="card item" data-id="${i.id}">
+   <video src="/api/items/${i.id}/video#t=0.5" preload="metadata" muted controls></video>
+   <div>
+    <div class="row" style="justify-content:space-between"><span class="tag">${esc(badge)}</span><span class="mut small">${esc(i.file)}</span></div>
+    ${(i.warnings||[]).map(w=>`<div class="warn small">&#9888; ${esc(w)}</div>`).join('')}
+    <label class="small mut">Title<input type="text" class="f-title" style="width:100%" maxlength="100" value="${esc(i.title)}" ${lock?'disabled':''}></label>
+    <label class="small mut">Description<textarea class="f-desc" rows="2" ${lock?'disabled':''}>${esc(i.description)}</textarea></label>
+    <label class="small mut">Tags (comma separated)<input type="text" class="f-tags" style="width:100%" value="${esc((i.tags||[]).join(', '))}" ${lock?'disabled':''}></label>
+    ${lock?'':`<div class="row" style="margin-top:8px">
+      <label>When<select class="f-mode"><option value="now" ${sc.date?'':'selected'}>Post now</option><option value="at" ${sc.date?'selected':''}>Schedule</option></select></label>
+      <label class="f-at ${sc.date?'':'hide'}">Date<input type="date" class="f-date" value="${esc(sc.date||'')}"></label>
+      <label class="f-at ${sc.date?'':'hide'}">Time<input type="time" class="f-time" value="${esc(sc.time||'')}"></label>
+      <label class="f-at ${sc.date?'':'hide'}">Time zone<input list="tzs" type="text" class="f-tz" value="${esc(tz)}"></label>
+    </div>`}
+    ${done?`<div class="small" style="margin-top:8px">${i.publish_at?'Goes public at '+esc(new Date(i.publish_at).toLocaleString())+' (your computer\'s clock). ':''}<a href="${esc(i.youtube_url)}" target="_blank" style="color:var(--acc)">${esc(i.youtube_url)}</a></div>`:''}
+    ${i.note?`<div class="warn small">${esc(i.note)}</div>`:''}
+    ${i.status==='error'?`<div class="err small">${esc(i.error)}</div>`:''}
+    ${i.status==='uploading'?`<div class="bar"><i style="width:${i.pct||0}%"></i></div>`:''}
+    ${lock&&!done?'':`<div class="row" style="margin-top:10px">
+      ${done?'':'<button class="b-save">Save</button><button class="b-up primary">Upload this one</button>'}
+      <button class="b-rm">${done?'Remove from list':'Remove'}</button></div>`}
+   </div></div>`}
+
+function render(){renderYT();renderSettings();
+  const its=S.items, nsig=JSON.stringify(its.map(i=>[i.id,i.status]))+S.busy;
+  $('quota').textContent=`${S.uploads_24h}/${S.settings.max_uploads_per_day} uploads in the last 24h`;
+  const waiting=its.filter(i=>['queued','error'].includes(i.status)).length;
+  $('all').disabled=S.busy||!waiting||!S.youtube.authed; $('all').textContent=S.busy?'Uploading...':`Upload all waiting videos (${waiting})`;
+  if(nsig!==sig){sig=nsig;$('list').innerHTML=its.length?its.map(card).join(''):'<div class="card mut">No videos yet. Add some above.</div>';wire();}
+  else its.filter(i=>i.status==='uploading').forEach(i=>{const b=document.querySelector(`[data-id="${i.id}"] .bar>i`);if(b)b.style.width=(i.pct||0)+'%'});}
+
+function fields(el){const mode=el.querySelector('.f-mode').value;
+  return {title:el.querySelector('.f-title').value,description:el.querySelector('.f-desc').value,tags:el.querySelector('.f-tags').value,
+    schedule:mode==='now'?null:{date:el.querySelector('.f-date').value,time:el.querySelector('.f-time').value,tz:el.querySelector('.f-tz').value}}}
+function wire(){document.querySelectorAll('.item').forEach(el=>{const id=el.dataset.id,m=el.querySelector('.f-mode');
+  if(m)m.onchange=()=>el.querySelectorAll('.f-at').forEach(x=>x.classList.toggle('hide',m.value==='now'));
+  const sv=el.querySelector('.b-save'); if(sv)sv.onclick=go(async()=>{await api('/api/items/'+id,{method:'PATCH',body:JSON.stringify(fields(el))});say('Saved');});
+  const up=el.querySelector('.b-up'); if(up)up.onclick=go(async()=>{await api('/api/items/'+id,{method:'PATCH',body:JSON.stringify(fields(el))});await api('/api/post',{method:'POST',body:JSON.stringify({ids:[id]})});load()});
+  el.querySelector('.b-rm').onclick=go(async()=>{if(!confirm('Remove this video from the list? The file in the videos folder is kept.'))return;await api('/api/items/'+id,{method:'DELETE'});load()});});}
+
+async function load(){S=await api('/api/state');render()}
+$('all').onclick=go(async()=>{for(const el of document.querySelectorAll('.item')){if(el.querySelector('.f-mode'))await api('/api/items/'+el.dataset.id,{method:'PATCH',body:JSON.stringify(fields(el))})}
+  await api('/api/post',{method:'POST',body:JSON.stringify({})});load()});
+$('rescan').onclick=go(async()=>{const r=await api('/api/rescan',{method:'POST'});say(r.added+' new video(s) found');load()});
+$('s_save').onclick=go(async()=>{await api('/api/settings',{method:'POST',body:JSON.stringify({timezone:$('s_tz').value,privacy:$('s_priv').value,category_id:$('s_cat').value,
+  max_uploads_per_day:+$('s_max').value,made_for_kids:$('s_kids').value==='true',add_shorts_tag:$('s_sh').value==='true',default_tags:$('s_tags').value,description_footer:$('s_foot').value})});
+  await load();renderSettings(true);say('Settings saved')});
+$('fill').onclick=go(async()=>{const r=await api('/api/schedule',{method:'POST',body:JSON.stringify({start_date:$('sd').value,times:$('st').value.split(','),tz:$('stz').value})});
+  sig='';say(r.length+' video(s) scheduled. Check the times below, then press Upload.');load()});
+
+async function sendFiles(files){for(const f of files){$('uploading').textContent='Adding '+f.name+'...';
+  try{await api('/api/files?name='+encodeURIComponent(f.name),{method:'POST',body:f})}catch(e){say(e.message,true)}}
+  $('uploading').textContent='';load()}
+$('pick').onclick=()=>$('file').click(); $('file').onchange=e=>sendFiles([...e.target.files]);
+const d=$('drop'); ['dragover','dragenter'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add('over')}));
+['dragleave','drop'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove('over')}));
+d.addEventListener('drop',e=>sendFiles([...e.dataTransfer.files]));
+const t=new Date(Date.now()+864e5);$('sd').value=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+load();setInterval(()=>load().catch(()=>{}),2500);
+</script></body></html>

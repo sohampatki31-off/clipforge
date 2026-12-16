@@ -1,0 +1,8 @@
+# private and local-only: never commit these
+secrets/*
+!secrets/README.md
+data/
+videos/*
+!videos/README.txt
+.venv/
+__pycache__/

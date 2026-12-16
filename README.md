@@ -246,6 +246,7 @@ Built on top of the original ClipForge (see credits below):
 - **Live streams.** Chat recording through the YouTube API, chat as a clip-picking signal, cloud speech recognition for Hindi and Marathi, a separate worker that clips recorded pieces, and a recorder cap.
 - **Research and metadata agent.** Quota-limited YouTube research, a guarded title and hashtag writer (see `RESEARCH_METADATA_AGENT_SPEC.md`).
 - **Instagram without your computer.** `cloudposter/` is a small Cloudflare Worker with R2 storage that posts your Reels at their slot times, one at a time and at least 25 minutes apart. It stays inside Cloudflare's free tier and starts in a dry-run mode. See `cloudposter/README.md`.
+- **Upload an existing video to YouTube Shorts.** `shorts_uploader/` is a small stand-alone app for anyone who already has finished videos (for example their Instagram Reels). Drop the files in, set title, description, tags and a day, time and time zone per video (or fill a whole week at once), and it uploads them to YouTube. It needs only a YouTube login, no AI keys and no ffmpeg. Share this folder with a friend: `shorts_uploader/START_HERE.md` walks through every step.
 - Free-tier guards everywhere: caps on stored bytes, upload counts and AI spend.
 
 ## Credits and licence
